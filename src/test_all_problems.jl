@@ -59,7 +59,7 @@ println("Depois, rode test_all()")
 
 wait_for_key(prompt) = (print(stdout, prompt); read(stdin, 1); nothing)
 
-function test_all(ignore = false, pausas = false, skiptiny = false, skipto = 1)
+function test_all(output_level = 0, ignore = false, pausas = false, skiptiny = false, skipto = 1)
 
     if skiptiny == false
         for i=1:3
@@ -70,7 +70,7 @@ function test_all(ignore = false, pausas = false, skiptiny = false, skipto = 1)
             global nitb = 0 # numero total de iterações de Broyden
             global n_corr_alt = 0 # numero total de utilizações do método alternativo
             global n_corr_jac = 0 # numero total de correções da jacobiana
-                testar(i, ignore)
+                testar(i, output_level, ignore)
             end
             println("")
             if pausas == true
@@ -87,7 +87,7 @@ function test_all(ignore = false, pausas = false, skiptiny = false, skipto = 1)
             global nitb = 0 # numero total de iterações de Broyden
             global n_corr_alt = 0 # numero total de utilizações do método alternativo
             global n_corr_jac = 0 # numero total de correções da jacobiana
-            testar(problemas[i], ignore)
+            testar(problemas[i], output_level, ignore)
         end
         println("")
         if pausas == true
