@@ -26,9 +26,4 @@ function ipm_optimize! end
 
 include("HSD/HSD.jl")
 include("MPC/MPC.jl")
-
 include("QNC/QNC.jl")
-# incluir Corretor-Quasi-Newton
-include("QNC/Quasi-Newton-Corrector.jl")
-# incluir funcoes uteis
-include("QNC/load_problems.jl")
