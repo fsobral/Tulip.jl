@@ -34,7 +34,11 @@ function modelar_e_resolver(c, A, b, output_level, ignore)
     m, n = size(A)
 
     # Instantiate JuMP model
-    global lp = Model(Tulip.Optimizer)
+#####    global lp = Model(Tulip.Optimizer)
+
+    global optimizer = Tulip.Optimizer()
+    optimizer.inner.params.IPM.Factory = Tulip.Factory(Tulip.QNC)
+    global lp = Model(() -> optimizer)
 
     # Create variables
     @variable(lp, x[1:n] >= 0)
@@ -93,5 +97,7 @@ function modelar_e_resolver(c, A, b, output_level, ignore)
     #println("")
 
     #return x_
+
+    println("Solver utilizado: ", typeof(optimizer.inner.solver))
 
 end
