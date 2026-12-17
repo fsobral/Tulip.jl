@@ -99,6 +99,28 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
 
 end
 
+"""
+GoodBroyden
+
+This structure stores Good Broyden's information. 
+"""
+mutable struct GoodBroyden{S}
+
+    qnc
+    u :: Vector{Vector{S}}
+    sb :: Vector{Vector{S}}
+    rho :: Vector{S}
+    size :: Int
+
+    function GoodBroyden(qnc, max_size=10)
+        return new{Float64}(qnc, Vector{Vector{Float64}}(undef, max_size),
+                            Vector{Vector{Float64}}(undef, max_size),
+                            Vector{Float64}(undef, max_size), 0)
+    end
+end
+
+
+
 include("Quasi-Newton-Corrector.jl") # Inclui as funções do método Preditor-Corretor Quasi-Newton.
 include("step.jl")
 
