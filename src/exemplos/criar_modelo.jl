@@ -2,7 +2,7 @@ using Printf
 using JuMP
 #import Tulip
 
-function testar(nome, output_level = 0, ignore = false)
+function testar(nome, output_level = 0, ignore = false, metodo = "QNC")
 
     if nome == 1
         c = [1., 0]
@@ -25,11 +25,11 @@ function testar(nome, output_level = 0, ignore = false)
         (c, A, b) = (p.c, p.A, p.b)
     end
 
-    modelar_e_resolver(c, A, b, output_level, ignore)
+    modelar_e_resolver(c, A, b, output_level, ignore, metodo)
 
 end
 
-function modelar_e_resolver(c, A, b, output_level, ignore)
+function modelar_e_resolver(c, A, b, output_level, ignore, metodo)
 
     m, n = size(A)
 
@@ -37,7 +37,15 @@ function modelar_e_resolver(c, A, b, output_level, ignore)
 #####    global lp = Model(Tulip.Optimizer)
 
     global optimizer = Tulip.Optimizer()
-    optimizer.inner.params.IPM.Factory = Tulip.Factory(Tulip.QNC)
+    if metodo == "QNC"
+      optimizer.inner.params.IPM.Factory = Tulip.Factory(Tulip.QNC)
+    elseif metodo == "MPC"
+      optimizer.inner.params.IPM.Factory = Tulip.Factory(Tulip.MPC)
+    elseif metodo == "HSD"
+      optimizer.inner.params.IPM.Factory = Tulip.Factory(Tulip.HSD)
+    else
+      error("O método fornecido não foi encontrado.")
+    end
     global lp = Model(() -> optimizer)
 
     # Create variables

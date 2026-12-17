@@ -53,13 +53,14 @@ problemas = ["25FV47", # Ponto inicial não é viavel
              "WOOD1P"   , # Ponto inicial não é viavel
              "WOODW" ] # Ponto inicial não é viavel # faltou memoria
 
-println("Primeiramente, inclua algum dos arquivos testar_{implementacao}.jl")
+#println("Primeiramente, inclua algum dos arquivos testar_{implementacao}.jl")
+include("testar_Tulip_Mod.jl")
 
-println("Depois, rode test_all()")
+println("Para testar todos os problemas de uma vez, rode test_all()")
 
 wait_for_key(prompt) = (print(stdout, prompt); read(stdin, 1); nothing)
 
-function test_all(output_level = 0, ignore = false, pausas = false, skiptiny = false, skipto = 1)
+function test_all(output_level = 0, ignore = false, pausas = false, skiptiny = false, skipto = 1, metodo = "QNC")
 
     if skiptiny == false
         for i=1:3
@@ -70,7 +71,7 @@ function test_all(output_level = 0, ignore = false, pausas = false, skiptiny = f
             global nitb = 0 # numero total de iterações de Broyden
             global n_corr_alt = 0 # numero total de utilizações do método alternativo
             global n_corr_jac = 0 # numero total de correções da jacobiana
-                testar(i, output_level, ignore)
+                testar(i, output_level, ignore, metodo)
             end
             println("")
             if pausas == true
@@ -87,7 +88,7 @@ function test_all(output_level = 0, ignore = false, pausas = false, skiptiny = f
             global nitb = 0 # numero total de iterações de Broyden
             global n_corr_alt = 0 # numero total de utilizações do método alternativo
             global n_corr_jac = 0 # numero total de correções da jacobiana
-            testar(problemas[i], output_level, ignore)
+            testar(problemas[i], output_level, ignore, metodo)
         end
         println("")
         if pausas == true
