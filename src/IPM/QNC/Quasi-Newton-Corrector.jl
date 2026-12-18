@@ -547,8 +547,19 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
 
 end
 
-function Quasi_Newton_Corrector!(qnc::QNC, params, sig_max = 1-1.0e-4, eps=1.0e-8, it_max = 5)
-    # Estamos padronizando it_max = 5
+function reset_GoodBroyden!(GB::GoodBroyden)
+    # Não é necessário resetar qnc, pois essa entrada sempre vai ser ocupada pela mesma estrutura que já havia sido criada. Portanto, resetamos apenas os outros campos.
+    for i=1:GB.size
+        u    = GB.u[i]
+        sb   = GB.sb[i]
+        u   .= 0
+        sb  .= 0
+    end
+    GB.rho .= 0
+    GB.size = 0
+end
+
+function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 1-1.0e-4, eps=1.0e-8)
 
     # Names
 
@@ -561,6 +572,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, sig_max = 1-1.0e-4, eps=1.0e-
     A       = dat.A
     b       = dat.b
     c       = dat.c
+    it_max  = qnc.it_max_broyden
 
     ######### É bom levar em conta que o Tulip resolve um sistema envolvendo as
     ######### seguintes condições KKT:
@@ -575,7 +587,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, sig_max = 1-1.0e-4, eps=1.0e-
     ######### x - xl = l
     ######### x + xu = u
 
-    GB_struct = GoodBroyden(qnc, it_max)
+    #GB_struct = GoodBroyden(qnc, it_max)
     qncGB     = GB_struct.qnc
 
     mult    = 1.0
@@ -687,5 +699,9 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, sig_max = 1-1.0e-4, eps=1.0e-
     pt.y  .= cp_y
     pt.zl .= cp_zl
     pt.zu .= cp_zu
+
+    # Reseta o GB_struct
+
+    reset_GoodBroyden!(GB_struct)
 
 end

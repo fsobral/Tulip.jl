@@ -31,6 +31,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
     =====================#
     pt::Point{T, Tv}       # Current primal-dual iterate
     pt_cp::Point{T, Tv}       # Current primal-dual iterate copy # TODO: Ver se tem como evitar de fazer essa cópia.
+    it_max_broyden::Int # Maximum number of Broyden iterations
     res::Residuals{T, Tv}  # Residuals at current iterate
 
     Δ::Point{T, Tv}   # Predictor
@@ -54,7 +55,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
     regD::Tv  # Dual regularization
 
     function QNC(
-            dat::IPMData{T, Tv, Tb, Ta}, kkt_options::KKTOptions{T}
+                dat::IPMData{T, Tv, Tb, Ta}, kkt_options::KKTOptions{T}, it_m_b::Int = 5 # Estamos padronizando um máximo de 5 iterações de Broyden em cada execução do método Quasi-Newton. # TODO: passar esse número como um argumento para podermos controlar isso em nossos testes.
         ) where{T, Tv<:AbstractVector{T}, Tb<:AbstractVector{Bool}, Ta<:AbstractMatrix{T}}
 
         m, n = dat.nrow, dat.ncol
@@ -91,7 +92,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
                                       T(Inf), T(-Inf),
                                       TimerOutput(),
                                       0, 0, 0, 0,
-                                      pt, pt_cp, res, Δ, Δc, zero(T), zero(T), # TODO: Não será mais necessário passar o pt_cp aqui caso eu consiga eliminar a necessidade de fazer cópia dos pontos.
+                                      pt, pt_cp, it_m_b, res, Δ, Δc, zero(T), zero(T), # TODO: Não será mais necessário passar o pt_cp aqui caso eu consiga eliminar a necessidade de fazer cópia dos pontos.
                                       ξp, ξl, ξu, ξd, ξxzl, ξxzu,
                                       kkt, regP, regD
                                      )
@@ -112,13 +113,13 @@ mutable struct GoodBroyden{S}
     rho :: Vector{S}
     size :: Int
 
-    function GoodBroyden(qnc, max_size=10)
+    function GoodBroyden(qnc)
+        max_size = qnc.it_max_broyden
         return new{Float64}(qnc, Vector{Vector{Float64}}(undef, max_size),
                             Vector{Vector{Float64}}(undef, max_size),
                             Vector{Float64}(undef, max_size), 0)
     end
 end
-
 
 
 include("Quasi-Newton-Corrector.jl") # Inclui as funções do método Preditor-Corretor Quasi-Newton.
@@ -265,6 +266,10 @@ function ipm_optimize!(qnc::QNC{T}, params::IPMOptions{T}) where{T}
     qnc.n_corr_jac = 0
     qnc.n_tent_broyden = 0
 
+    # Construção da GoodBroyden
+    
+    GB_struct = GoodBroyden(qnc)
+
     # Print information about the problem
     if params.OutputLevel > 0
         @printf "\nOptimizer info (MPC)\n"
@@ -360,7 +365,7 @@ function ipm_optimize!(qnc::QNC{T}, params::IPMOptions{T}) where{T}
         # For now, include the factorization in the step function
         # Q: should we use more arguments here?
         try
-            @timeit qnc.timer "Step" compute_step!(qnc, params) # TODO: Investigar as minhas alterações na compute_step!
+            @timeit qnc.timer "Step" compute_step!(qnc, params, GB_struct) # TODO: Investigar as minhas alterações na compute_step!
 
             params.OutputLevel > 0 && println("Nº total de tentativas de broyden : ",
                                               qnc.n_tent_broyden)

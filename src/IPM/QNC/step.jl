@@ -7,7 +7,7 @@ Compute next IP iterate for the QNC formulation.
 - `ipm`: The QNC optimizer model
 - `params`: Optimization parameters
 """
-function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}) where{T, Tv<:AbstractVector{T}}
+function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}, GB_struct) where{T, Tv<:AbstractVector{T}}
 
     # Names
     dat = qnc.dat
@@ -61,7 +61,7 @@ function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}) where{T, Tv<:Abst
     # TODO: if step size is large enough, skip corrector
 
     # Corrector
-    @timeit qnc.timer "Corrector" Quasi_Newton_Corrector!(qnc, params) # Substitui a função compute_corrector!
+    @timeit qnc.timer "Corrector" Quasi_Newton_Corrector!(qnc, params, GB_struct) # Substitui a função compute_corrector!
 
     # Neste momento do código, é esperado que Δc seja a soma do passo de Newton e dos passos de Broyden,
     # sendo que cada passo de Broyden está multiplicado pelo seu respectivo tamanho de passo.
