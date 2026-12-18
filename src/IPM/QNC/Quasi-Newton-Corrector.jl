@@ -265,7 +265,7 @@ Corrige a direção de Broyden de acordo com o tamanho máximo de passo segundo
 max_step_length_pd. A direção corrigida é armazenada tanto em Δc quanto em sua
 forma concatenada sb para a utilização posterior.
 """
-function Broyden_alternative_step!(GB_struct, mult, params)
+function Broyden_alternative_step!(GB_struct, mult, params) # TODO: Evitar modificar o iterando aqui, e também de fazer sua cópia.
 
     # Apelidos 
     qnc   = GB_struct.qnc
@@ -380,7 +380,7 @@ function calculate_first_broyden_step!(GB_struct, mult, params, sig)
     @. pt.zl += Δc.zl
     @. pt.zu += Δc.zu
 
-    calculate_broyden_residuals!(GB_struct, sig)
+    calculate_broyden_residuals!(GB_struct, sig) # TODO: talvez seja interessante implementar essa função de forma que ela receba uma direção a ser somada no ponto para o calculo do resíduo. Assim eu evito modificar o iterando e fazer essa copia depois de usar a função.
 
     # Retorna o iterando para seu valor original
 
@@ -428,7 +428,7 @@ function calculate_broyden_u!(GB_struct, mult, params, sig)
 
     # Calcular novo u
 
-    calculate_broyden_residuals!(GB_struct, sig)
+    calculate_broyden_residuals!(GB_struct, sig) # TODO: Fazer a minha própria implementação da calculate_broyden_residuals, para evitar de ter que fazer a cópia do iterando.
 
     # Retorna o iterando para seu valor original
 
@@ -480,7 +480,7 @@ function calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
         @. sb  = (dot(GB_struct.sb[gb_size], GB_struct.u[gb_size]) / GB_struct.rho[gb_size]) * GB_struct.u[gb_size]
         @. sb += GB_struct.u[gb_size]
 
-        # !!! TODO Verificar a possível remoção disso!!
+        # !!! TODO: Verificar a possível remoção disso!!
         deconcatenate(GB_struct.qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
     end
 
