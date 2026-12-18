@@ -83,13 +83,14 @@ end
 function positivity_test(qnc)
 
     pt = qnc.pt
+    Δc = qnc.Δc
     n  = qnc.pt.n
 
     # Teste de positividade de xl, zl, xu, zu sem gambiarra pra compatibilizar
     # com o Tulip
 
     for i=1:n
-        if (pt.xl[i] < 0) || (pt.zl[i] < 0) || (pt.xu[i] < 0) || (pt.zu[i] < 0)
+        if (pt.xl[i] + Δc.xl[i] < 0) || (pt.zl[i] + Δc.zl[i] < 0) || (pt.xu[i] + Δc.xu[i] < 0) || (pt.zu[i] + Δc.zu[i] < 0)
             return false
         end
     end
@@ -98,11 +99,13 @@ function positivity_test(qnc)
 
 end
 
-function decrease_and_feasibility_test(qnc, cp_mu, sig)
+function decrease_and_feasibility_test(qnc, sig)
 
-    cp_mu = qnc.pt_cp.μ
+    Δc    = qnc.Δc
+    cp_mu = qnc.pt.μ
     pt    = qnc.pt
-    update_mu!(pt)
+    #update_mu!(pt)
+    pt.μ = (dot(pt.xl + Δc.xl, pt.zl + Δc.zl) + dot(pt.xu + Δc.xu, pt.zu + Δc.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
     if (pt.μ <= 0.5 * (1.0 + sig) * cp_mu) && positivity_test(qnc)
         pt.μ = cp_mu
         return true
@@ -142,12 +145,12 @@ function Broyden_parada(GB_struct, it, it_max, eps, sig, mult, params)
 
     # Atualizar o ponto apenas para testar o criterio de parada
 
-    @. pt.x  +=  Δc.x
-    @. pt.xl +=  Δc.xl
-    @. pt.xu +=  Δc.xu
-    @. pt.y  +=  Δc.y
-    @. pt.zl +=  Δc.zl
-    @. pt.zu +=  Δc.zu
+   # @. pt.x  +=  Δc.x
+   # @. pt.xl +=  Δc.xl
+   # @. pt.xu +=  Δc.xu
+   # @. pt.y  +=  Δc.y
+   # @. pt.zl +=  Δc.zl
+   # @. pt.zu +=  Δc.zu
 
     cp_mu = qnc.pt_cp.μ
 
@@ -157,7 +160,7 @@ function Broyden_parada(GB_struct, it, it_max, eps, sig, mult, params)
     if Broyden_convergence_test(qnc, eps)
         convergence = true
     end
-    if decrease_and_feasibility_test(qnc, cp_mu, sig)
+    if decrease_and_feasibility_test(qnc, sig)
         accept_point = true
         stop         = true
     end
@@ -167,12 +170,12 @@ function Broyden_parada(GB_struct, it, it_max, eps, sig, mult, params)
 
     # Retorna o iterando para seu valor original
 
-    @. pt.x  = pt_cp.x 
-    @. pt.xl = pt_cp.xl
-    @. pt.xu = pt_cp.xu
-    @. pt.y  = pt_cp.y 
-    @. pt.zl = pt_cp.zl
-    @. pt.zu = pt_cp.zu
+  #  @. pt.x  = pt_cp.x 
+  #  @. pt.xl = pt_cp.xl
+  #  @. pt.xu = pt_cp.xu
+  #  @. pt.y  = pt_cp.y 
+  #  @. pt.zl = pt_cp.zl
+  #  @. pt.zu = pt_cp.zu
 
     return stop, convergence, accept_point
 
@@ -628,7 +631,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 1-1.0e-4
         # mostram que escolher sigma igual à 1 - alpha é mais interessante
 
         # Descarta os deslocamentos feitos durante o método de Broyden e retorna mu
-        # para seu valor original
+        # para seu valor original # TODO: Essa cópia parece ser redundante. Preciso verificar se é mesmo.
 
         @. qncGB.pt.x  = cp_x
         @. qncGB.pt.xl = cp_xl
