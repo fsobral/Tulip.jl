@@ -495,10 +495,10 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
     # Apelidos
     qnc   = GB_struct.qnc
     pt    = qnc.pt
-    pt_cp = qnc.pt_cp
+    #pt_cp = qnc.pt_cp
     m     = qnc.pt.m
     n     = qnc.pt.n
-    cp_mu = qnc.pt_cp.μ
+    #cp_mu = qnc.pt_cp.μ
 
     # Laço principal
 
@@ -588,7 +588,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 1-1.0e-4
     ######### x + xu = u
 
     #GB_struct = GoodBroyden(qnc, it_max)
-    qncGB     = GB_struct.qnc
+    qncGB     = GB_struct.qnc # TODO: É o mesmo que usar qnc no lugar de qncGB, mas precisaria substituir tudo.
 
     mult    = 1.0
     alpha_m = 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)
