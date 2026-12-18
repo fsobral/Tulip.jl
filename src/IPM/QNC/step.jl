@@ -63,8 +63,8 @@ function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}, GB_struct) where{
     # Corrector
     @timeit qnc.timer "Corrector" Quasi_Newton_Corrector!(qnc, params, GB_struct) # Substitui a função compute_corrector!
 
-    # Neste momento do código, é esperado que Δc seja a soma do passo de Newton e dos passos de Broyden,
-    # sendo que cada passo de Broyden está multiplicado pelo seu respectivo tamanho de passo.
+    # Neste momento do código, é esperado que Δc seja a soma do passo de Newton, 
+    # o qual está multiplicado por seu alpha, e dos passos de Broyden.
 
     copyto!(Δ.x,  Δc.x)
     copyto!(Δ.xl, Δc.xl)
