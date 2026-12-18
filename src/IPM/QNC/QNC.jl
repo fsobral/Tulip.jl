@@ -31,6 +31,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
     =====================#
     pt::Point{T, Tv}       # Current primal-dual iterate
     pt_cp::Point{T, Tv}       # Current primal-dual iterate copy # TODO: Ver se tem como evitar de fazer essa cópia.
+    current_broyden_pt::Point{T, Tv}       # Current broyden iterate # TODO: Usar isso para evitar o pt_cp.
     it_max_broyden::Int # Maximum number of Broyden iterations
     res::Residuals{T, Tv}  # Residuals at current iterate
 
@@ -64,6 +65,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
         # Working memory # TODO: Eu acho que existe a possibilidade de guardar a minha estrutura do Broyden aqui.
         pt  = Point{T, Tv}(m, n, p, hflag=false)
         pt_cp  = Point{T, Tv}(m, n, p, hflag=false) # TODO: Se eu conseguir eliminar a necessidade de fazer cópia de pontos, devo remover isso daqui.
+        current_broyden_pt  = Point{T, Tv}(m, n, p, hflag=false) 
         res = Residuals(
                         tzeros(Tv, m), tzeros(Tv, n), tzeros(Tv, n),
                         tzeros(Tv, n), zero(T),
@@ -92,7 +94,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
                                       T(Inf), T(-Inf),
                                       TimerOutput(),
                                       0, 0, 0, 0,
-                                      pt, pt_cp, it_m_b, res, Δ, Δc, zero(T), zero(T), # TODO: Não será mais necessário passar o pt_cp aqui caso eu consiga eliminar a necessidade de fazer cópia dos pontos.
+                                      pt, pt_cp, current_broyden_pt, it_m_b, res, Δ, Δc, zero(T), zero(T), # TODO: Não será mais necessário passar o pt_cp aqui caso eu consiga eliminar a necessidade de fazer cópia dos pontos.
                                       ξp, ξl, ξu, ξd, ξxzl, ξxzu,
                                       kkt, regP, regD
                                      )

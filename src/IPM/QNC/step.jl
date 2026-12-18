@@ -129,9 +129,16 @@ Solve the Newton system
 function solve_newton_system!(Δ::Point{T, Tv},
         qnc::QNC{T, Tv},
         # Right-hand side
-        ξp::Tv, ξl::Tv, ξu::Tv, ξd::Tv, ξxzl::Tv, ξxzu::Tv
+        ξp::Tv, ξl::Tv, ξu::Tv, ξd::Tv, ξxzl::Tv, ξxzu::Tv,
+        is_broyden = false
     ) where{T, Tv<:AbstractVector{T}}
 
+    # If called inside Broyden's method, use current Broyden iterate as pt
+    if is_broyden
+        pt = qnc.current_broyden_pt
+    else
+        pt = qnc.pt
+    end
     pt = qnc.pt
     dat = qnc.dat
 
