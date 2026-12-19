@@ -1,6 +1,3 @@
-# TODO: Abrir as contas do método de Broyden para evitar concatenar e
-# desconcatenar vetores;
-
 using LinearAlgebra
 import LinearAlgebra: ldiv!
 
@@ -37,7 +34,14 @@ LinearAlgebra.ldiv!(A::GoodBroyden) = begin # WARNING: Essa função começa a
 
         Δc = qnc.Δc
 
-        b = vcat(Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
+#        b = vcat(Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
+
+        # inicialização de b
+        if !(isdefined(A, :b))
+            A.b = spzeros(5n+m)
+        end
+        b = A.b
+        concatenate(qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
 
         mm   = A.size[]
         u    = nothing
@@ -443,7 +447,7 @@ function calculate_first_broyden_step!(GB_struct, mult, params, sig)
 #    @. pt.zl += Δc.zl
 #    @. pt.zu += Δc.zu
 
-#    calculate_broyden_residuals!(GB_struct, sig) # TODO: talvez seja interessante implementar essa função de forma que ela receba uma direção a ser somada no ponto para o calculo do resíduo. Assim eu evito modificar o iterando e fazer essa copia depois de usar a função.
+#    calculate_broyden_residuals!(GB_struct, sig) 
 
 #    # Retorna o iterando para seu valor original
 #
@@ -510,7 +514,7 @@ function calculate_broyden_u!(GB_struct, mult, params, sig)
 
     #    # Calcular novo u
 #
-#    calculate_broyden_residuals!(GB_struct, sig) # TODO: Fazer a minha própria implementação da calculate_broyden_residuals, para evitar de ter que fazer a cópia do iterando.
+#    calculate_broyden_residuals!(GB_struct, sig) 
 
 #
 #    # Retorna o iterando para seu valor original
@@ -522,9 +526,12 @@ function calculate_broyden_u!(GB_struct, mult, params, sig)
 #    @. pt.zl = pt_cp.zl
 #    @. pt.zu = pt_cp.zu
 
-    # Cria o vetor u
+    # inicialização de u
+    if  !(isassigned(GB_struct.u, GB_struct.size + 1))
+        # Cria o vetor u
+        GB_struct.u[GB_struct.size + 1] = spzeros(5*n+m)
+    end
 
-    GB_struct.u[GB_struct.size + 1] = spzeros(5*n+m) 
     u = GB_struct.u[GB_struct.size + 1]
 
     ldiv!(GB_struct) # Pressupõe que os resíduos do iterando mais atual estejam
@@ -563,7 +570,6 @@ function calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
         @. sb  = (dot(GB_struct.sb[gb_size], GB_struct.u[gb_size]) / GB_struct.rho[gb_size]) * GB_struct.u[gb_size]
         @. sb += GB_struct.u[gb_size]
 
-        # !!! TODO: Verificar a possível remoção disso!!
         deconcatenate(GB_struct.qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
     end
 
@@ -620,8 +626,12 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
 
         gb_size = GB_struct.size
 
-        # Cria o vetor sb dentro de GB_struct e guarda a direção nele
-        GB_struct.sb[GB_struct.size + 1] = spzeros(5*n+m) # TODO: Na iteração 2 em diante do Tulip, aqui já está sendo guardado um vetor de zeros. 
+        # inicialização de sb
+        if  !(isassigned(GB_struct.sb, GB_struct.size + 1))
+            # Cria o vetor sb dentro de GB_struct e guarda a direção nele
+            GB_struct.sb[GB_struct.size + 1] = spzeros(5*n+m) 
+        end
+
         sb = GB_struct.sb[GB_struct.size + 1]
 
         calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
@@ -677,13 +687,13 @@ end
 
 function reset_GoodBroyden!(GB::GoodBroyden)
     # Não é necessário resetar qnc, pois essa entrada sempre vai ser ocupada pela mesma estrutura que já havia sido criada. Portanto, resetamos apenas os outros campos.
-    for i=1:GB.size
-        u    = GB.u[i]
-        sb   = GB.sb[i]
-        u   .= 0
-        sb  .= 0
-    end
-    GB.rho .= 0
+#    for i=1:GB.size
+#        u    = GB.u[i]
+#        sb   = GB.sb[i]
+#        u   .= 0
+#        sb  .= 0
+#    end
+#    GB.rho .= 0
     GB.size = 0
 end
 
@@ -759,7 +769,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 1-1.0e-4
         # mostram que escolher sigma igual à 1 - alpha é mais interessante
 
 #        # Descarta os deslocamentos feitos durante o método de Broyden e retorna mu
-#        # para seu valor original # TODO: Essa cópia parece ser redundante. Preciso verificar se é mesmo.
+#        # para seu valor original 
 #
 #        @. qncGB.pt.x  = cp_x
 #        @. qncGB.pt.xl = cp_xl

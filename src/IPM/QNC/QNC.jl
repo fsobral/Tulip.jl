@@ -63,7 +63,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
         m, n = dat.nrow, dat.ncol
         p = sum(dat.lflag) + sum(dat.uflag)
 
-        # Working memory # TODO: Eu acho que existe a possibilidade de guardar a minha estrutura do Broyden aqui.
+        # Working memory 
         pt  = Point{T, Tv}(m, n, p, hflag=false)
         current_broyden_pt  = Point{T, Tv}(m, n, p, hflag=false) 
         res = Residuals(
@@ -94,7 +94,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
                                       T(Inf), T(-Inf),
                                       TimerOutput(),
                                       0, 0, 0, 0, 0,
-                                      pt, current_broyden_pt, it_m_b, res, Δ, Δc, zero(T), zero(T), # TODO: Não será mais necessário passar o pt_cp aqui caso eu consiga eliminar a necessidade de fazer cópia dos pontos.
+                                      pt, current_broyden_pt, it_m_b, res, Δ, Δc, zero(T), zero(T), 
                                       ξp, ξl, ξu, ξd, ξxzl, ξxzu,
                                       kkt, regP, regD
                                      )
@@ -113,13 +113,14 @@ mutable struct GoodBroyden{S}
     u :: Vector{Vector{S}}
     sb :: Vector{Vector{S}}
     rho :: Vector{S}
+    b :: Vector{S} # lado direito para o método de Broyden
     size :: Int
 
     function GoodBroyden(qnc)
         max_size = qnc.it_max_broyden
         return new{Float64}(qnc, Vector{Vector{Float64}}(undef, max_size),
                             Vector{Vector{Float64}}(undef, max_size),
-                            Vector{Float64}(undef, max_size), 0)
+                            Vector{Float64}(undef, max_size), Vector{Float64}(undef, 5*qnc.pt.n+qnc.pt.m), 0)
     end
 end
 
@@ -367,7 +368,7 @@ function ipm_optimize!(qnc::QNC{T}, params::IPMOptions{T}) where{T}
         # For now, include the factorization in the step function
         # Q: should we use more arguments here?
         try
-            @timeit qnc.timer "Step" compute_step!(qnc, params, GB_struct) # TODO: Investigar as minhas alterações na compute_step!
+            @timeit qnc.timer "Step" compute_step!(qnc, params, GB_struct) 
 
             params.OutputLevel > 0 && println("Nº total de tentativas de broyden : ",
                                               qnc.n_tent_broyden)

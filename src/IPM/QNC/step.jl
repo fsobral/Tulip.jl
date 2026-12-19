@@ -75,7 +75,6 @@ function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}, GB_struct) where{
 
     # Update current iterate
 
-# TODO: Nesta linha, foi removida uma atualização dos tamanhos de passo \alphap e \alphad. É esperado que os passos sejam atualizados dessa forma dentro da minha função Quasi_Newton_Corrector!. Checar se isso realmente é feito.
     pt.x  .+=  Δ.x   
     pt.xl .+=  Δ.xl  
     pt.xu .+=  Δ.xu  
