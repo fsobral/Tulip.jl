@@ -112,8 +112,8 @@ function decrease_and_feasibility_test(qnc, sig)
     Δc    = qnc.Δc
     cp_mu = qnc.pt.μ
     pt    = qnc.pt
-    #update_mu!(pt)
-    mu_tmp = (dot(pt.xl + Δc.xl, pt.zl + Δc.zl) + dot(pt.xu + Δc.xu, pt.zu + Δc.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
+    pt_b  = qnc.current_broyden_pt
+    mu_tmp = pt_b.μ #(dot(pt.xl + Δc.xl, pt.zl + Δc.zl) + dot(pt.xu + Δc.xu, pt.zu + Δc.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
     if (mu_tmp <= 0.5 * (1.0 + sig) * pt.μ) && positivity_test(qnc) # TODO: acho que eu não deveria pedir decréscimo aqui, dado que os passos de Broyden fixam \sigma \mu, o que implica nessa desigualdade ser verdadeira sempre.
         #pt.μ = cp_mu
         return true
@@ -604,6 +604,8 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
     copyto!(pt_b.zl, pt.zl)
     copyto!(pt_b.zu, pt.zu)
     pt_b.μ = pt.μ
+    pt_b.τ = pt.τ
+    pt_b.κ = pt.κ
 
     # Atualizar os resíduos
     compute_broyden_feasibility_residuals!(qnc)
@@ -656,6 +658,7 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
         @. pt_b.y  = pt.y  + Δc.y
         @. pt_b.zl = pt.zl + Δc.zl
         @. pt_b.zu = pt.zu + Δc.zu
+        update_mu!(pt_b)
 
         #### Atualiza os resíduos
         compute_broyden_feasibility_residuals!(qnc)
