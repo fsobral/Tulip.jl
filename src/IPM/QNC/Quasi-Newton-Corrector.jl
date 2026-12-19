@@ -16,8 +16,8 @@ LinearAlgebra.ldiv!(A::GoodBroyden) = begin # WARNING: Essa função começa a
     # para 100 iterações, então creio que não vai ser um problema.
 
     qnc = A.qnc
-    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qnc.pt_cp.x, qnc.pt_cp.xl,
-    qnc.pt_cp.xu, qnc.pt_cp.y, qnc.pt_cp.zl, qnc.pt_cp.zu, qnc.pt_cp.μ # Nomes
+#    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qnc.pt_cp.x, qnc.pt_cp.xl,
+#    qnc.pt_cp.xu, qnc.pt_cp.y, qnc.pt_cp.zl, qnc.pt_cp.zu, qnc.pt_cp.μ # Nomes
 
     # Resolve o caso base
 
@@ -32,26 +32,30 @@ LinearAlgebra.ldiv!(A::GoodBroyden) = begin # WARNING: Essa função começa a
     solve_newton_system!(qnc.Δc, qnc, qnc.ξp, qnc.ξl, qnc.ξu, qnc.ξd, qnc.ξxzl,
                          qnc.ξxzu, true)
 
-    Δc = qnc.Δc
-
-    b = vcat(Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
-
     mm   = A.size[]
-    u    = nothing
-    sb   = nothing
-    rho  = nothing
-    prod = nothing
-    for i = 1:mm
-        u    = A.u[i] # Sem intenção de fazer cópias
-        sb   = A.sb[i] # Sem intenção de fazer cópias
-        rho  = dot(sb, b)
-        rho /= A.rho[i]
+    if mm > 0 
 
-        @. b += rho * u
+        Δc = qnc.Δc
 
+        b = vcat(Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
+
+        mm   = A.size[]
+        u    = nothing
+        sb   = nothing
+        rho  = nothing
+        prod = nothing
+        for i = 1:mm
+            u    = A.u[i] # Sem intenção de fazer cópias
+            sb   = A.sb[i] # Sem intenção de fazer cópias
+            rho  = dot(sb, b)
+            rho /= A.rho[i]
+
+            @. b += rho * u
+
+        end
+
+        deconcatenate(A.qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
     end
-
-    deconcatenate(A.qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
 
     nothing
 
@@ -105,12 +109,12 @@ function decrease_and_feasibility_test(qnc, sig)
     cp_mu = qnc.pt.μ
     pt    = qnc.pt
     #update_mu!(pt)
-    pt.μ = (dot(pt.xl + Δc.xl, pt.zl + Δc.zl) + dot(pt.xu + Δc.xu, pt.zu + Δc.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
-    if (pt.μ <= 0.5 * (1.0 + sig) * cp_mu) && positivity_test(qnc) # TODO: acho que eu não deveria pedir decréscimo aqui, dado que os passos de Broyden fixam \sigma \mu, o que implica nessa desigualdade ser verdadeira sempre.
-        pt.μ = cp_mu
+    mu_tmp = (dot(pt.xl + Δc.xl, pt.zl + Δc.zl) + dot(pt.xu + Δc.xu, pt.zu + Δc.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
+    if (mu_tmp <= 0.5 * (1.0 + sig) * pt.μ) && positivity_test(qnc) # TODO: acho que eu não deveria pedir decréscimo aqui, dado que os passos de Broyden fixam \sigma \mu, o que implica nessa desigualdade ser verdadeira sempre.
+        #pt.μ = cp_mu
         return true
     end
-    pt.μ = cp_mu
+    #pt.μ = cp_mu
     return false
 
 end
@@ -119,7 +123,8 @@ function Broyden_convergence_test(qnc, eps = 1.0e-8)
 
     for v in (qnc.ξp, qnc.ξl, qnc.ξu, qnc.ξd, qnc.ξxzl, qnc.ξxzu) # soh faz
         # sentido se eu recalcular os residuos antes de rodar essa funcao
-        if norm(v) > eps
+#        println("criterio de parada --> norma de ", eval(v), ", ", v) 
+        if dot(v,v) > eps
             return false
         end
     end
@@ -132,33 +137,33 @@ function Broyden_parada(GB_struct, it, it_max, eps, sig, mult, params)
     qnc   = GB_struct.qnc
     dat   = qnc.dat
     pt    = qnc.pt
-    pt_cp = qnc.pt_cp
+#    pt_cp = qnc.pt_cp
     pt_b  = qnc.current_broyden_pt
     Δ     = qnc.Δ
     Δc    = qnc.Δc
 
-    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qnc.pt_cp.x, qnc.pt_cp.xl,
-    qnc.pt_cp.xu, qnc.pt_cp.y, qnc.pt_cp.zl, qnc.pt_cp.zu, qnc.pt_cp.μ # Nomes
+#    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qnc.pt_cp.x, qnc.pt_cp.xl,
+#    qnc.pt_cp.xu, qnc.pt_cp.y, qnc.pt_cp.zl, qnc.pt_cp.zu, qnc.pt_cp.μ # Nomes
 
-    calculate_resulting_step!(GB_struct, mult, params)
+#    calculate_resulting_step!(GB_struct, mult, params)
     # Neste momento Δc possui todos os passos corretores até o momento incluindo
     # o passo previsor (ja reduzido por mult).
 
-    # Atualizar o ponto apenas para testar o criterio de parada
-
-    @. pt_b.x  = pt.x  +  Δc.x
-    @. pt_b.xl = pt.xl +  Δc.xl
-    @. pt_b.xu = pt.xu +  Δc.xu
-    @. pt_b.y  = pt.y  +  Δc.y
-    @. pt_b.zl = pt.zl +  Δc.zl
-    @. pt_b.zu = pt.zu +  Δc.zu
-
-    # Atualizar os resíduos
-    
-    compute_broyden_feasibility_residuals!(qnc)
-
-    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
-    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
+#    # Atualizar o ponto apenas para testar o criterio de parada
+#
+#    @. pt_b.x  = pt.x  +  Δc.x
+#    @. pt_b.xl = pt.xl +  Δc.xl
+#    @. pt_b.xu = pt.xu +  Δc.xu
+#    @. pt_b.y  = pt.y  +  Δc.y
+#    @. pt_b.zl = pt.zl +  Δc.zl
+#    @. pt_b.zu = pt.zu +  Δc.zu
+#
+#    # Atualizar os resíduos
+#    
+#    compute_broyden_feasibility_residuals!(qnc)
+#
+#    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
+#    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
 
     #cp_mu = qnc.pt_cp.μ
 
@@ -273,28 +278,27 @@ Corrige a direção de Broyden de acordo com o tamanho máximo de passo segundo
 max_step_length_pd. A direção corrigida é armazenada tanto em Δc quanto em sua
 forma concatenada sb para a utilização posterior.
 """
-function Broyden_alternative_step!(GB_struct, mult, params) # TODO: Evitar modificar o iterando aqui, e também de fazer sua cópia.
-
+function Broyden_alternative_step!(GB_struct, mult, params) 
     # Apelidos 
     qnc   = GB_struct.qnc
     pt    = qnc.pt
-    pt_cp = qnc.pt_cp
+#    pt_cp = qnc.pt_cp
     pt_b  = qnc.current_broyden_pt
     Δc    = qnc.Δc
     sb    = GB_struct.sb[GB_struct.size + 1]
 
     # Calcula a soma de todos os passos desde o afim escala e guarda em Δc.
 
-    calculate_resulting_step!(GB_struct, mult, params)
+#    calculate_resulting_step!(GB_struct, mult, params)
 
-    # Recupera o iterando atual para o método alternativo
-
-    @. pt_b.x  = pt.x  + Δc.x
-    @. pt_b.xl = pt.xl + Δc.xl
-    @. pt_b.xu = pt.xu + Δc.xu
-    @. pt_b.y  = pt.y  + Δc.y
-    @. pt_b.zl = pt.zl + Δc.zl
-    @. pt_b.zu = pt.zu + Δc.zu
+#    # Recupera o iterando atual para o método alternativo
+#
+#    @. pt_b.x  = pt.x  + Δc.x
+#    @. pt_b.xl = pt.xl + Δc.xl
+#    @. pt_b.xu = pt.xu + Δc.xu
+#    @. pt_b.y  = pt.y  + Δc.y
+#    @. pt_b.zl = pt.zl + Δc.zl
+#    @. pt_b.zu = pt.zu + Δc.zu
 
     # Recupera a direção nova (isso é necessário, pois Δc foi sobreescrito após a
     # função calculate_resulting_step! ser executada)
@@ -303,7 +307,7 @@ function Broyden_alternative_step!(GB_struct, mult, params) # TODO: Evitar modif
 
     # Calcula o tamanho de passo na direção nova
 
-    alpha_b_p, alpha_b_d = max_step_length_pd(qnc.pt, qnc.Δc) 
+    alpha_b_p, alpha_b_d = max_step_length_pd(pt_b, qnc.Δc) 
 
     # Atualiza a direção nova com o tamanho de passo calculado
 
@@ -326,40 +330,6 @@ function Broyden_alternative_step!(GB_struct, mult, params) # TODO: Evitar modif
 #    @. pt.y  = pt_cp.y 
 #    @. pt.zl = pt_cp.zl
 #    @. pt.zu = pt_cp.zu
-
-end
-
-"""
-Calcula os resíduos para a construção do lado direito de um sistema para ser
-resolvido pela função solve_newton_system!. Esses resíduos serão guardados em
-GB_struct.qnc, substituindo quaisquer valores anteriormente salvos.
-"""
-function calculate_broyden_residuals!(GB_struct, sig)
-
-    # Apelidos 
-    qnc   = GB_struct.qnc
-    dat   = qnc.dat
-    pt    = qnc.pt
-    pt_cp = qnc.pt_cp
-    cp_mu = qnc.pt_cp.μ
-
-    # Calcula os resíduos no ponto atual (parte do lado direito em
-    # solve_newton_system!)
-
-    compute_residuals!(qnc)
-    copyto!(qnc.ξp, qnc.res.rp)
-    copyto!(qnc.ξl, qnc.res.rl)
-    copyto!(qnc.ξu, qnc.res.ru)
-    copyto!(qnc.ξd, qnc.res.rd)
-    pt.μ = cp_mu
-
-    # Adiciona regularizacao referente aos pontos de referencia (ver GS, 2019 ou
-    # G, 2012)
-    @. qnc.ξp  -= qnc.regD * (pt.y - pt_cp.y)
-    @. qnc.ξd  += qnc.regP * (pt.x - pt_cp.x)
-    # Adiciona os termos nao lineares
-    @. qnc.ξxzl = (sig * pt.μ - pt.xl * pt.zl) * dat.lflag
-    @. qnc.ξxzu = (sig * pt.μ - pt.xu * pt.zu) * dat.uflag
 
 end
 
@@ -423,7 +393,7 @@ em qnc.current_broyden_pt.
 function compute_corrector!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
     qnc = GB_struct.qnc
     dat = qnc.dat
-    pt = qnc.current_broyden_pt # NOTICE: in this function, pt doesn't follow our convention of pt = qnc.pt. Instead, we use pt = qnc.current_broyden_pt.
+#    pt = qnc.current_broyden_pt # NOTICE: in this function, pt doesn't follow our convention of pt = qnc.pt. Instead, we use pt = qnc.current_broyden_pt.
     Δ = qnc.Δ
     Δc = qnc.Δc
 
@@ -434,12 +404,7 @@ function compute_corrector!(GB_struct, mult, sig, it_max, eps, params, b_alt = f
 #        + dot((@. ((pt.xu + αp_aff * Δ.xu) * dat.uflag)), pt.zu .+ αd_aff .* Δ.zu)
 #    ) / pt.p
     
-    # Newton RHS
 
-    compute_broyden_feasibility_residuals!(qnc)
-
-    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
-    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
 
     # Compute Broyden corrector
     @timeit qnc.timer "Broyden" accept_point = Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt) # aqui faremos diferente #solve_newton_system!(qnc.Δc, qnc,
@@ -460,15 +425,15 @@ function calculate_first_broyden_step!(GB_struct, mult, params, sig)
     qnc   = GB_struct.qnc
     dat = qnc.dat
     pt    = qnc.pt
-    pt_cp = qnc.pt_cp
+#    pt_cp = qnc.pt_cp
     pt_b  = qnc.current_broyden_pt
     Δc    = qnc.Δc
-    cp_mu = qnc.pt_cp.μ
+#    cp_mu = qnc.pt_cp.μ
 
     # Anda na direção preditora, com o tamanho de passo especificado, apenas para
     # calcular os resíduos
 
-    calculate_resulting_step!(GB_struct, mult, params)
+#    calculate_resulting_step!(GB_struct, mult, params)
 
 #    # Aplica afim escala (ja com mult aplicado)
 #    @. pt.x  += Δc.x
@@ -489,18 +454,18 @@ function calculate_first_broyden_step!(GB_struct, mult, params, sig)
 #    @. pt.zl = pt_cp.zl
 #    @. pt.zu = pt_cp.zu
     
-    # Atualizar o iterando e os resíduos
-    
-    @. pt_b.x  = pt.x  + Δc.x
-    @. pt_b.xl = pt.xl + Δc.xl
-    @. pt_b.xu = pt.xu + Δc.xu
-    @. pt_b.y  = pt.y  + Δc.y
-    @. pt_b.zl = pt.zl + Δc.zl
-    @. pt_b.zu = pt.zu + Δc.zu
-
-    compute_broyden_feasibility_residuals!(qnc)
-    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
-    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
+#    # Atualizar o iterando e os resíduos
+#    
+#    @. pt_b.x  = pt.x  + Δc.x
+#    @. pt_b.xl = pt.xl + Δc.xl
+#    @. pt_b.xu = pt.xu + Δc.xu
+#    @. pt_b.y  = pt.y  + Δc.y
+#    @. pt_b.zl = pt.zl + Δc.zl
+#    @. pt_b.zu = pt.zu + Δc.zu
+#
+#    compute_broyden_feasibility_residuals!(qnc)
+#    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
+#    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
 
     # Calcula a direção completa de Broyden e guarda em Δc.
     ldiv!(GB_struct) # Pressupõe que os resíduos após o passo de Newton estejam
@@ -518,30 +483,30 @@ function calculate_broyden_u!(GB_struct, mult, params, sig)
     qnc   = GB_struct.qnc
     dat     = qnc.dat
     pt    = qnc.pt
-    pt_cp = qnc.pt_cp
+#    pt_cp = qnc.pt_cp
     pt_b  = qnc.current_broyden_pt
     Δc    = qnc.Δc
     m     = qnc.pt.m
     n     = qnc.pt.n
     sb    = GB_struct.sb[GB_struct.size + 1]
-    cp_mu = qnc.pt_cp.μ
+#    cp_mu = qnc.pt_cp.μ
 
 
 
-    calculate_resulting_step!(GB_struct, mult, params)
+#    calculate_resulting_step!(GB_struct, mult, params)
 
-    # Atualizar o ponto e calcula os resíduos
-
-    @. pt_b.x  = pt.x  +  Δc.x  + sb[1       : n]
-    @. pt_b.xl = pt.xl +  Δc.xl + sb[n+1     : 2*n]
-    @. pt_b.xu = pt.xu +  Δc.xu + sb[2*n+1   : 3*n]
-    @. pt_b.y  = pt.y  +  Δc.y  + sb[3*n+1   : 3*n+m]
-    @. pt_b.zl = pt.zl +  Δc.zl + sb[3*n+m+1 : 4*n+m]
-    @. pt_b.zu = pt.zu +  Δc.zu + sb[4*n+m+1 : 5*n+m]
-
-    compute_broyden_feasibility_residuals!(qnc)
-    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
-    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
+#    # Atualizar o ponto e calcula os resíduos
+#
+#    @. pt_b.x  = pt.x  +  Δc.x  + sb[1       : n]
+#    @. pt_b.xl = pt.xl +  Δc.xl + sb[n+1     : 2*n]
+#    @. pt_b.xu = pt.xu +  Δc.xu + sb[2*n+1   : 3*n]
+#    @. pt_b.y  = pt.y  +  Δc.y  + sb[3*n+1   : 3*n+m]
+#    @. pt_b.zl = pt.zl +  Δc.zl + sb[3*n+m+1 : 4*n+m]
+#    @. pt_b.zu = pt.zu +  Δc.zu + sb[4*n+m+1 : 5*n+m]
+#
+#    compute_broyden_feasibility_residuals!(qnc)
+#    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
+#    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
 
     #    # Calcular novo u
 #
@@ -578,12 +543,12 @@ function calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
 
     # Apelidos
     qnc     = GB_struct.qnc
-    pt_cp   = qnc.pt_cp
+#    pt_cp   = qnc.pt_cp
     Δ       = qnc.Δ
     Δc      = qnc.Δc
     gb_size = GB_struct.size
     sb      = GB_struct.sb[gb_size + 1]
-    cp_mu   = qnc.pt_cp.μ
+#    cp_mu   = qnc.pt_cp.μ
 
     if it == 1 # Na primeira iteração é diferente
         # Calcula a primeira direção de Broyden e guarda em Δc.
@@ -591,7 +556,7 @@ function calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
 
 
         concatenate(qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # preenche o
-        # sb com as entradas de Δc
+        # sb com as entradas de Δc 
 
     else
 
@@ -602,12 +567,12 @@ function calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
         deconcatenate(GB_struct.qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
     end
 
-    # Apenas para o método alternativo: controla o tamanho do passo de Broyden.
+    # Após o if-else acima, sb armazena a direção de Broyden da iteração atual
+
+    # Apenas para o método alternativo: controla o tamanho do passo de Broyden. Isso é feito multiplicando cada entrada de sb por um parâmetro máximo tal que a não negatividade seja garantida.
     if b_alt 
         Broyden_alternative_step!(GB_struct, mult, params)
     end
-
-
 
 end
 
@@ -615,12 +580,37 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
 
     # Apelidos
     qnc     = GB_struct.qnc
+    dat     = qnc.dat
     pt      = qnc.pt
     pt_b    = qnc.current_broyden_pt
+    Δ     = qnc.Δ
+    Δc    = qnc.Δc
     #pt_cp  = qnc.pt_cp
     m       = qnc.pt.m
     n       = qnc.pt.n
     #cp_mu  = qnc.pt_cp.μ
+
+    # Construção do iterando inicial do método de Broyden. Este estamos permitidos de modificar como quisermos.
+    copyto!(pt_b.x , pt.x)
+    copyto!(pt_b.xl, pt.xl)
+    copyto!(pt_b.xu, pt.xu)
+    copyto!(pt_b.y , pt.y)
+    copyto!(pt_b.zl, pt.zl)
+    copyto!(pt_b.zu, pt.zu)
+    pt_b.μ = pt.μ
+
+    # Atualizar os resíduos
+    compute_broyden_feasibility_residuals!(qnc)
+    @. qnc.ξxzl = (sig * pt.μ .- pt_b.xl .* pt_b.zl) .* dat.lflag
+    @. qnc.ξxzu = (sig * pt.μ .- pt_b.xu .* pt_b.zu) .* dat.uflag
+
+    # Inicialização do vetor Δc
+    @. Δc.x  = 0 
+    @. Δc.xl = 0 
+    @. Δc.xu = 0 
+    @. Δc.y  = 0 
+    @. Δc.zl = 0 
+    @. Δc.zu = 0 
 
     # Laço principal
 
@@ -639,14 +629,30 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
         # 2 ETAPA: Calcula u
 
         # Calcula o vetor u e guarda na estrutura GB_struct
-        calculate_broyden_u!(GB_struct, mult, params, sig)
+        calculate_broyden_u!(GB_struct, mult, params, sig) # TODO: Revisar o cálculo de u, pois acho que está calculando u errado após as minhas modificações recentes. Ou o u está sendo calculado errado, ou o sb, mas acho que o u é o mais provável.
 
         # 3 ETAPA: Atualiza a estrutura Good Broyden
         # (calcula rho e aumenta GB_struct.size)
 
         update!(GB_struct)
 
-        # 4 ETAPA: Critério de parada
+        # 4 ETAPA: Prepara a próxima iteração
+        
+        calculate_resulting_step!(GB_struct, mult, params) # Calcula a soma de todos os passos desde o afim escala e guarda em Δc.
+        #### Atualiza o iterando do método de Broyden
+        @. pt_b.x  = pt.x  + Δc.x
+        @. pt_b.xl = pt.xl + Δc.xl
+        @. pt_b.xu = pt.xu + Δc.xu
+        @. pt_b.y  = pt.y  + Δc.y
+        @. pt_b.zl = pt.zl + Δc.zl
+        @. pt_b.zu = pt.zu + Δc.zu
+
+        #### Atualiza os resíduos
+        compute_broyden_feasibility_residuals!(qnc)
+        @. qnc.ξxzl = (sig * pt.μ .- pt_b.xl .* pt_b.zl) .* dat.lflag
+        @. qnc.ξxzu = (sig * pt.μ .- pt_b.xu .* pt_b.zu) .* dat.uflag
+
+        # 5 ETAPA: Critério de parada
 
         # Stopping criteria
 
@@ -719,26 +725,17 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 1-1.0e-4
     # escolher sigma igual à 1 - alpha é mais interessante. Como na prática 
     # estamos usando dois alphas, estou considerando a média dos dois.
 
-    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qncGB.pt_cp.x,
-    qncGB.pt_cp.xl, qncGB.pt_cp.xu, qncGB.pt_cp.y, qncGB.pt_cp.zl,
-    qncGB.pt_cp.zu, qncGB.pt_cp.μ # Nomes
-
-    copyto!(cp_x, pt.x)
-    copyto!(cp_xl, pt.xl)
-    copyto!(cp_xu, pt.xu)
-    copyto!(cp_y, pt.y)
-    copyto!(cp_zl, pt.zl)
-    copyto!(cp_zu, pt.zu)
-    qncGB.pt_cp.μ = pt.μ
-
-    # Construção do iterando atual do método de Broyden. Este estamos permitidos de modificar como quisermos.
-    copyto!(pt_b.x , pt.x)
-    copyto!(pt_b.xl, pt.xl)
-    copyto!(pt_b.xu, pt.xu)
-    copyto!(pt_b.y , pt.y)
-    copyto!(pt_b.zl, pt.zl)
-    copyto!(pt_b.zu, pt.zu)
-    pt_b.μ = pt.μ
+#    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qncGB.pt_cp.x,
+#    qncGB.pt_cp.xl, qncGB.pt_cp.xu, qncGB.pt_cp.y, qncGB.pt_cp.zl,
+#    qncGB.pt_cp.zu, qncGB.pt_cp.μ # Nomes
+#
+#    copyto!(cp_x, pt.x)
+#    copyto!(cp_xl, pt.xl)
+#    copyto!(cp_xu, pt.xu)
+#    copyto!(cp_y, pt.y)
+#    copyto!(cp_zl, pt.zl)
+#    copyto!(cp_zu, pt.zu)
+#    qncGB.pt_cp.μ = pt.μ
 
     t = 1
 
@@ -749,10 +746,12 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 1-1.0e-4
         params.OutputLevel > 0 && println("Sigma = ", sig)
 
         b_status       = compute_corrector!(GB_struct, mult, sig, it_max, eps, params) 
-        GB_struct.size = 0 # Resetar a estrutura GoodBroyden para a próxima iteração
+#        GB_struct.size = 0 # Resetar a estrutura GoodBroyden para a próxima iteração
+        reset_GoodBroyden!(GB_struct) # Resetar a estrutura GoodBroyden para a próxima iteração
 
         params.OutputLevel > 0 && println("Status (Broyden) = ", b_status)
         if b_status == true # Se encontrar um ponto em F_0 com decrescimo de mu, pare.
+#            calculate_resulting_step!(GB_struct, mult, params)
             break
         end
         mult *= 0.5
@@ -787,11 +786,13 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 1-1.0e-4
             # considerando a média dos dois.
 
             b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params, true)
+#            calculate_resulting_step!(GB_struct, mult, params)
 
             if !(b_status)
 
                 println("WARNING: O método alternativo falhou. Andando apenas na \
                         direção preditora, sem correções...")
+                qnc.n_it_b_fails += 1
 
 #                # Descarta os deslocamentos feitos durante o método de Broyden e
 #                # retorna mu para seu valor original

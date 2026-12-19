@@ -25,13 +25,14 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
     nitb::Int           # numero total de iterações de Broyden
     n_corr_alt::Int     # numero total de utilizações do método alternativo
     n_corr_jac::Int     # numero total de correções da jacobiana
+    n_it_b_fails::Int   # numero de iterações que usam apenas a direção preditora, como salvaguarda quando nenhum método Quasi-Newton funciona 
+
 
     #=====================
     Working memory
     =====================#
     pt::Point{T, Tv}       # Current primal-dual iterate
-    pt_cp::Point{T, Tv}       # Current primal-dual iterate copy # TODO: Ver se tem como evitar de fazer essa cópia.
-    current_broyden_pt::Point{T, Tv}       # Current broyden iterate # TODO: Usar isso para evitar o pt_cp.
+    current_broyden_pt::Point{T, Tv}       # Current broyden iterate 
     it_max_broyden::Int # Maximum number of Broyden iterations
     res::Residuals{T, Tv}  # Residuals at current iterate
 
@@ -64,7 +65,6 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
 
         # Working memory # TODO: Eu acho que existe a possibilidade de guardar a minha estrutura do Broyden aqui.
         pt  = Point{T, Tv}(m, n, p, hflag=false)
-        pt_cp  = Point{T, Tv}(m, n, p, hflag=false) # TODO: Se eu conseguir eliminar a necessidade de fazer cópia de pontos, devo remover isso daqui.
         current_broyden_pt  = Point{T, Tv}(m, n, p, hflag=false) 
         res = Residuals(
                         tzeros(Tv, m), tzeros(Tv, n), tzeros(Tv, n),
@@ -93,8 +93,8 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
                                       0, Trm_Unknown, Sln_Unknown, Sln_Unknown,
                                       T(Inf), T(-Inf),
                                       TimerOutput(),
-                                      0, 0, 0, 0,
-                                      pt, pt_cp, current_broyden_pt, it_m_b, res, Δ, Δc, zero(T), zero(T), # TODO: Não será mais necessário passar o pt_cp aqui caso eu consiga eliminar a necessidade de fazer cópia dos pontos.
+                                      0, 0, 0, 0, 0,
+                                      pt, current_broyden_pt, it_m_b, res, Δ, Δc, zero(T), zero(T), # TODO: Não será mais necessário passar o pt_cp aqui caso eu consiga eliminar a necessidade de fazer cópia dos pontos.
                                       ξp, ξl, ξu, ξd, ξxzl, ξxzu,
                                       kkt, regP, regD
                                      )
@@ -400,8 +400,17 @@ function ipm_optimize!(qnc::QNC{T}, params::IPMOptions{T}) where{T}
         qnc.niter += 1
     end
 
+    tot_it_b_normal = qnc.nitb - qnc.n_corr_alt
+    total_it_b = tot_it_b_normal + qnc.n_corr_alt + qnc.n_it_b_fails
     params.OutputLevel > 0 && println("Nº de iterações (algoritmo principal): ",
                                       qnc.niter)
+    params.OutputLevel > 0 && println("Nº de iterações (mét. de Broyden padrão): ",
+                                      tot_it_b_normal, " ($(tot_it_b_normal / total_it_b * 100) %)")
+    params.OutputLevel > 0 && println("Nº de iterações (mét. de Broyden alternativo): ",
+                                      qnc.n_corr_alt, " ($(qnc.n_corr_alt / total_it_b * 100) %)")
+    params.OutputLevel > 0 && println("Nº de iterações falhas (apenas passo preditor) : ",
+                                      qnc.n_it_b_fails, " ($(qnc.n_it_b_fails / total_it_b * 100) %)")
+
 
     # TODO: print message based on termination status
     params.OutputLevel > 0 && println("Solver exited with status $((qnc.solver_status))")
