@@ -75,12 +75,20 @@ function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}, GB_struct) where{
 
     # Update current iterate
 
-    pt.x  .+=  Δ.x   
-    pt.xl .+=  Δ.xl  
-    pt.xu .+=  Δ.xu  
-    pt.y  .+=  Δ.y   
-    pt.zl .+=  Δ.zl  
-    pt.zu .+=  Δ.zu  
+    pt.x  .+= Δ.x   
+    pt.xl .+= Δ.xl  
+    pt.xu .+= Δ.xu  
+    pt.y  .+= Δ.y   
+    pt.zl .+= Δ.zl  
+    pt.zu .+= Δ.zu
+
+    # Verificação de não-negatividade apenas para testar se o meu método não está furando as hipóteses
+    if (any(pt.xl[dat.lflag] .<= 0)) || (any(pt.xu[dat.uflag] .<= 0)) || (any(pt.zl[dat.lflag] .<= 0)) || (any(pt.zu[dat.uflag] .<= 0))
+        error("Infeasible point found!")
+    end
+
+
+
     update_mu!(pt)
 
     return nothing
@@ -128,16 +136,9 @@ Solve the Newton system
 function solve_newton_system!(Δ::Point{T, Tv},
         qnc::QNC{T, Tv},
         # Right-hand side
-        ξp::Tv, ξl::Tv, ξu::Tv, ξd::Tv, ξxzl::Tv, ξxzu::Tv,
-        is_broyden = false
+        ξp::Tv, ξl::Tv, ξu::Tv, ξd::Tv, ξxzl::Tv, ξxzu::Tv
     ) where{T, Tv<:AbstractVector{T}}
 
-    # If called inside Broyden's method, use current Broyden iterate as pt
-    if is_broyden
-        pt = qnc.current_broyden_pt
-    else
-        pt = qnc.pt
-    end
     pt = qnc.pt
     dat = qnc.dat
 

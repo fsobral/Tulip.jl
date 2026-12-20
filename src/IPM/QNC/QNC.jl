@@ -26,6 +26,9 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
     n_corr_alt::Int     # numero total de utilizações do método alternativo
     n_corr_jac::Int     # numero total de correções da jacobiana
     n_it_b_fails::Int   # numero de iterações que usam apenas a direção preditora, como salvaguarda quando nenhum método Quasi-Newton funciona 
+    n_sucesso_b_padrao::Int   # número de vezes que o ponto obtido pelo Broyden padrão foi aceito como novo iterando
+    n_sucesso_b_alt::Int # número de vezes que o ponto obtido pelo Broyden alternativo padrão foi aceito como novo iterando 
+    n_sucesso_somente_preditor::Int # número de vezes que o ponto obtido apenas pelo passo preditor foi aceito como novo iterando 
 
 
     #=====================
@@ -57,7 +60,7 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
     regD::Tv  # Dual regularization
 
     function QNC(
-                dat::IPMData{T, Tv, Tb, Ta}, kkt_options::KKTOptions{T}, it_m_b::Int = 5 # Estamos padronizando um máximo de 5 iterações de Broyden em cada execução do método Quasi-Newton. # TODO: passar esse número como um argumento para podermos controlar isso em nossos testes.
+                dat::IPMData{T, Tv, Tb, Ta}, kkt_options::KKTOptions{T}
         ) where{T, Tv<:AbstractVector{T}, Tb<:AbstractVector{Bool}, Ta<:AbstractMatrix{T}}
 
         m, n = dat.nrow, dat.ncol
@@ -93,8 +96,8 @@ mutable struct QNC{T, Tv, Tb, Ta, Tk} <: AbstractIPMOptimizer{T}
                                       0, Trm_Unknown, Sln_Unknown, Sln_Unknown,
                                       T(Inf), T(-Inf),
                                       TimerOutput(),
-                                      0, 0, 0, 0, 0,
-                                      pt, current_broyden_pt, it_m_b, res, Δ, Δc, zero(T), zero(T), 
+                                      0, 0, 0, 0, 0, 0, 0, 0,
+                                      pt, current_broyden_pt, 0, res, Δ, Δc, zero(T), zero(T), 
                                       ξp, ξl, ξu, ξd, ξxzl, ξxzu,
                                       kkt, regP, regD
                                      )
@@ -263,11 +266,17 @@ function ipm_optimize!(qnc::QNC{T}, params::IPMOptions{T}) where{T}
     tstart = time()
     qnc.niter = 0 # Contagem de iterações interna do Tulip
 
+    # Número máximo de iterações de Broyden (cada método, seja o padrão ou o alternativo, terá a sua disposição esse máximo de iterações. Lembrando que o padrão tem em cada uma de suas tentativas esse máximo de iterações).
+    qnc.it_max_broyden = 5 # Estamos padronizando um máximo de 5 iterações de Broyden em cada execução do método Quasi-Newton. # TODO: passar esse número como um argumento para podermos controlar isso em nossos testes.
     # Contagens do QNC
     qnc.nitb = 0
     qnc.n_corr_alt = 0
     qnc.n_corr_jac = 0
     qnc.n_tent_broyden = 0
+    qnc.n_it_b_fails = 0
+    qnc.n_sucesso_b_padrao = 0
+    qnc.n_sucesso_b_alt = 0
+    qnc.n_sucesso_somente_preditor = 0
 
     # Construção da GoodBroyden
     
@@ -411,7 +420,13 @@ function ipm_optimize!(qnc::QNC{T}, params::IPMOptions{T}) where{T}
                                       qnc.n_corr_alt, " ($(qnc.n_corr_alt / total_it_b * 100) %)")
     params.OutputLevel > 0 && println("Nº de iterações falhas (apenas passo preditor) : ",
                                       qnc.n_it_b_fails, " ($(qnc.n_it_b_fails / total_it_b * 100) %)")
-
+    total_sucessos = qnc.n_sucesso_b_padrao + qnc.n_sucesso_b_alt + qnc.n_sucesso_somente_preditor
+    params.OutputLevel > 0 && println("Nº de sucessos do Broyden padrão: ",
+                                      qnc.n_sucesso_b_padrao, " ($(qnc.n_sucesso_b_padrao / total_sucessos * 100) %)")
+    params.OutputLevel > 0 && println("Nº de sucessos do Broyden alternativo: ",
+                                      qnc.n_sucesso_b_alt, " ($(qnc.n_sucesso_b_alt / total_sucessos * 100) %)")
+    params.OutputLevel > 0 && println("Nº de sucessos usando só o passo preditor: ",
+                                      qnc.n_sucesso_somente_preditor, " ($(qnc.n_sucesso_somente_preditor / total_sucessos * 100) %)")
 
     # TODO: print message based on termination status
     params.OutputLevel > 0 && println("Solver exited with status $((qnc.solver_status))")
