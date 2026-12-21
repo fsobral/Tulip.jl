@@ -41,6 +41,19 @@ LinearAlgebra.ldiv!(A::GoodBroyden, b, skip = false) = begin # WARNING: Essa fun
     qnc = A.qnc
     m   = qnc.pt.m
     n   = qnc.pt.n
+    dat = qnc.dat
+
+# Preciso construir um vetor com as flags das entradas de b que devem permanecer nulas
+    mask = vcat(
+        trues(n),
+        dat.lflag,
+        dat.uflag,
+        trues(m),
+        dat.lflag,
+        dat.uflag
+    )
+
+
 
 #    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qnc.pt_cp.x, qnc.pt_cp.xl,
 #    qnc.pt_cp.xu, qnc.pt_cp.y, qnc.pt_cp.zl, qnc.pt_cp.zu, qnc.pt_cp.μ # Nomes
@@ -93,7 +106,7 @@ LinearAlgebra.ldiv!(A::GoodBroyden, b, skip = false) = begin # WARNING: Essa fun
             rho  = dot(sb, b)
             rho /= A.rho[i]
 
-            @. b += rho * u
+            @. b += rho * u * mask
 
         end
 
@@ -604,12 +617,25 @@ function calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
 
     # Apelidos
     qnc     = GB_struct.qnc
+    m       = qnc.pt.m
+    n       = qnc.pt.n
+    dat     = qnc.dat
 #    pt_cp   = qnc.pt_cp
     Δ       = qnc.Δ
     Δc      = qnc.Δc
     gb_size = GB_struct.size
     sb      = GB_struct.sb[gb_size + 1]
 #    cp_mu   = qnc.pt_cp.μ
+
+# Preciso construir um vetor com as flags das entradas de sb que devem permanecer nulas
+    mask = vcat(
+        trues(n),
+        dat.lflag,
+        dat.uflag,
+        trues(m),
+        dat.lflag,
+        dat.uflag
+    )
 
     if it == 1 # Na primeira iteração é diferente
         # Calcula a primeira direção de Broyden e guarda em Δc.
@@ -621,8 +647,8 @@ function calculate_broyden_sb!(it, GB_struct, mult, params, sig, b_alt)
 
     else
 
-        @. sb  = (dot(GB_struct.sb[gb_size], GB_struct.u[gb_size]) / GB_struct.rho[gb_size]) * GB_struct.u[gb_size]
-        @. sb += GB_struct.u[gb_size]
+        @. sb  = ((dot(GB_struct.sb[gb_size], GB_struct.u[gb_size]) / GB_struct.rho[gb_size]) * GB_struct.u[gb_size]) * mask
+        @. sb += GB_struct.u[gb_size] * mask
 
         deconcatenate(GB_struct.qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
     end
@@ -880,7 +906,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, 
                     central. Para contornar isso, será aplicado um método \
                     quasi-newton alternativo.")
 
-            sig = sig_max#min(sig_max, 1.0 - 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)) # OBS:
+            sig = min(sig_max, 1.0 - 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)) # OBS:
             # contas recentes (2025) mostram que escolher sigma igual à 1 - alpha é
             # mais interessante. Como na prática estamos usando dois alphas, estou
             # considerando a média dos dois.
