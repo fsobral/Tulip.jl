@@ -185,7 +185,7 @@ end
 
 Update status and return true if solver should stop.
 """
-function update_solver_status!(qnc::QNC{T}, ϵp::T, ϵd::T, ϵg::T, ϵi::T) where{T}
+function update_solver_status!(qnc::QNC{T}, ϵp::T, ϵd::T, ϵg::T, ϵi::T, params) where{T}
     qnc.solver_status = Trm_Unknown
 
     pt, res = qnc.pt, qnc.res
@@ -199,9 +199,9 @@ function update_solver_status!(qnc::QNC{T}, ϵp::T, ϵd::T, ϵg::T, ϵi::T) wher
     ρd = res.rd_nrm / (one(T) + norm(dat.c, Inf))
     ρg = abs(qnc.primal_objective - qnc.dual_objective) / (one(T) + abs(qnc.primal_objective))
 
-    #params.OutputLevel > 0 && println("ρd = $(ρd)\nρp = $(ρp)\nρg = $(ρg)")
-    #params.OutputLevel > 0 && println("αd = $(qnc.αd)\nαp = $(qnc.αp)")
-    #params.OutputLevel > 0 && println("μ = $(qnc.pt.μ)")
+    params.OutputLevel > 0 && println("ρd = $(ρd)\nρp = $(ρp)\nρg = $(ρg)")
+    params.OutputLevel > 0 && println("αd = $(qnc.αd)\nαp = $(qnc.αp)")
+    params.OutputLevel > 0 && println("μ = $(qnc.pt.μ)")
 
     # Check for feasibility
     if ρp <= ϵp
@@ -356,7 +356,8 @@ function ipm_optimize!(qnc::QNC{T}, params::IPMOptions{T}) where{T}
                                                                 params.TolerancePFeas,
                                                                 params.ToleranceDFeas,
                                                                 params.ToleranceRGap,
-                                                                params.ToleranceIFeas
+                                                                params.ToleranceIFeas,
+                                                                params
                                                                )
 
         if (

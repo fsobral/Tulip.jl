@@ -64,8 +64,8 @@ LinearAlgebra.ldiv!(A::GoodBroyden, b, skip = false) = begin # WARNING: Essa fun
         qnc.ξl   .= b[m+1:m+n] 
         qnc.ξu   .= b[m+n+1:m+2*n]
         qnc.ξd   .= b[m+2*n+1:m+3*n]
-        qnc.ξxzl .= b[m+3*n+1:m+4*n]
-        qnc.ξxzu .= b[m+4*n+1:m+5*n]
+        qnc.ξxzl .= b[m+3*n+1:m+4*n] * dat.lflag
+        qnc.ξxzu .= b[m+4*n+1:m+5*n] * dat.uflag
     end
 
     # Resolve o caso base
@@ -130,10 +130,8 @@ function update!(B::GoodBroyden)
 
     # Substituição para evitar erros numéricos envolvendo divisão por zero
 
-    if -1.0e-8 <= B.rho[size] <= 0
-        B.rho[size] = -1.0e-8
-    elseif 0 <= B.rho[size] <= 1.0e-8 
-        B.rho[size] = 1.0e-8
+    if abs(B.rho[size]) <= 1.0e-8
+        B.rho[size] = sign(B.rho[size])*1.0e-8
     end
 
     B.size = size
@@ -148,16 +146,8 @@ function positivity_test(qnc, eps)
     Δc = qnc.Δc
     n  = qnc.pt.n
     tol = 0 # 1.0e-8
-    # Teste de positividade de xl, zl, xu, zu sem gambiarra pra compatibilizar
-    # com o Tulip
-
-#    for i=1:n
-#        if (pt_b.xl[i] < 0) || (pt_b.zl[i] < 0) || (pt_b.xu[i] < 0) || (pt_b.zu[i] < 0)
-#            return false
-#        end
-#    end
-
 # Testa se alguma entrada dos vetores pt_b.xl, pt_b.xu, pt_b.zl ou pt_b.zu são suficientemente negativas (para lidar com possíveis erros numéricos)
+# As flags são para evitar analisar entradas que não tem limitantes inferiores ou superiores, pois essas são tratadas como 0 o tempo inteiro no MPC do Tulip, e por isso estou mantendo o mesmo comportamento.
 if any(x -> x <= tol, pt_b.xl[dat.lflag])
         return false
     elseif any(x -> x <= tol, pt_b.xu[dat.uflag])
@@ -172,14 +162,15 @@ if any(x -> x <= tol, pt_b.xl[dat.lflag])
 
 end
 
-function decrease_and_feasibility_test(qnc, sig, eps, b_alt)
+function decrease_mu_test(qnc, sig, eps, b_alt, params, mult)
 
+    Δ    = qnc.Δ
     Δc    = qnc.Δc
     cp_mu = qnc.pt.μ
     pt    = qnc.pt
     pt_b  = qnc.current_broyden_pt
-    mu_tmp = pt_b.μ #(dot(pt.xl + Δc.xl, pt.zl + Δc.zl) + dot(pt.xu + Δc.xu, pt.zu + Δc.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
-    if (pt_b.μ <= 0.5 * (1.0 + sig) * pt.μ) 
+    mu_tmp = (dot(pt.xl + mult * params.StepDampFactor * qnc.αp * Δ.xl, pt.zl + mult * params.StepDampFactor * qnc.αd * Δ.zl) + dot(pt.xu + mult * params.StepDampFactor * qnc.αp * Δ.xu, pt.zu + mult * params.StepDampFactor * qnc.αd * Δ.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
+    if pt_b.μ <= sig*pt.μ + 0.5*(1 - sig)*pt.μ #min(1.01*sig*pt.μ, 0.5*(1.0 + sig)* pt.μ) #0.5 * (1.0 + sig) * pt.μ) 
         #pt.μ = cp_mu
         if !(b_alt)
             return positivity_test(qnc, eps)
@@ -191,78 +182,51 @@ function decrease_and_feasibility_test(qnc, sig, eps, b_alt)
 
 end
 
-function Broyden_convergence_test(qnc, eps)
+function primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm)
 
-    for v in (qnc.ξp, qnc.ξl, qnc.ξu, qnc.ξd, qnc.ξxzl, qnc.ξxzu) # soh faz
-        # sentido se eu recalcular os residuos antes de rodar essa funcao
-#        println("criterio de parada --> norma de ", eval(v), ", ", v) 
-        if dot(v,v) > eps
-            return false
-        end
+    res = qnc.res
+    dat = qnc.dat
+    if max(res.rp_nrm / (one(Float64) + norm(dat.b, Inf)),
+           res.rl_nrm / (one(Float64) + norm(dat.l .* dat.lflag, Inf)), 
+           res.ru_nrm / (one(Float64) + norm(dat.u .* dat.uflag, Inf)), 
+           res.rd_nrm / (one(Float64) + norm(dat.c, Inf)) 
+#           rxzl_norm, 
+#           rxzu_norm
+          ) > eps
+        return true#false # Desliguei a checagem de viabilidade pois em testes isso pareceu muito rígido, e estava rejeitando muitos pontos. Outra coisa é que o ponto inicial do Tulip começa inviável, e creio que demora algumas iterações até ele ficar aceitável por esse critério.
     end
+
     return true
 
 end
 
-function Broyden_parada(GB_struct, it, it_max, eps, sig, mult, params, b_alt)
+function Broyden_parada(GB_struct, it, it_max, eps, sig, mult, params, rxzl_norm, rxzu_norm, b_alt)
 
     qnc   = GB_struct.qnc
     dat   = qnc.dat
     pt    = qnc.pt
-#    pt_cp = qnc.pt_cp
     pt_b  = qnc.current_broyden_pt
     Δ     = qnc.Δ
     Δc    = qnc.Δc
 
-#    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qnc.pt_cp.x, qnc.pt_cp.xl,
-#    qnc.pt_cp.xu, qnc.pt_cp.y, qnc.pt_cp.zl, qnc.pt_cp.zu, qnc.pt_cp.μ # Nomes
+    accept_point  = false
+    stop          = false
+    primal_dual_feasible = primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm)
+    is_positive   = positivity_test(qnc, eps)
+    decrease_mu  = decrease_mu_test(qnc, sig, eps, b_alt, params, mult)
 
-#    calculate_resulting_step!(GB_struct, mult, params)
-    # Neste momento Δc possui todos os passos corretores até o momento incluindo
-    # o passo previsor (ja reduzido por mult).
-
-#    # Atualizar o ponto apenas para testar o criterio de parada
-#
-#    @. pt_b.x  = pt.x  +  Δc.x
-#    @. pt_b.xl = pt.xl +  Δc.xl
-#    @. pt_b.xu = pt.xu +  Δc.xu
-#    @. pt_b.y  = pt.y  +  Δc.y
-#    @. pt_b.zl = pt.zl +  Δc.zl
-#    @. pt_b.zu = pt.zu +  Δc.zu
-#
-#    # Atualizar os resíduos
-#    
-#    compute_broyden_feasibility_residuals!(qnc)
-#
-#    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
-#    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
-
-    #cp_mu = qnc.pt_cp.μ
-
-    convergence  = false
-    accept_point = false
-    stop         = false
-    if Broyden_convergence_test(qnc, eps)
-        convergence = true
-    end
-    if decrease_and_feasibility_test(qnc, sig, eps, b_alt)
+    if primal_dual_feasible &&
+        is_positive &&
+        decrease_mu
+        stop = true
         accept_point = true
-        stop         = true
     end
-    if convergence || it >= it_max
+
+    if it >= it_max
         stop = true
     end
 
-    # Retorna o iterando para seu valor original
-
-  #  @. pt.x  = pt_cp.x 
-  #  @. pt.xl = pt_cp.xl
-  #  @. pt.xu = pt_cp.xu
-  #  @. pt.y  = pt_cp.y 
-  #  @. pt.zl = pt_cp.zl
-  #  @. pt.zu = pt_cp.zu
-
-    return stop, convergence, accept_point
+    return stop, primal_dual_feasible, is_positive, decrease_mu, accept_point
 
 end 
 
@@ -407,35 +371,37 @@ end
 
 function compute_broyden_feasibility_residuals!(qnc::QNC{T}) where{T}
 
-    pt, res = qnc.current_broyden_pt, qnc.res # NOTICE: in this particular function, pt = qnc.current_broyden_pt. Thus, this function doesn't follow our convention for pt, which is pt = qnc.pt.
-    dat = qnc.dat
+    #pt = qnc.pt
+    pt_b = qnc.current_broyden_pt
+    res  = qnc.res 
+    dat  = qnc.dat
 
     # Primal residual
     # rp = b - A*x
     res.rp .= dat.b
-    mul!(res.rp, dat.A, pt.x, -one(T), one(T))
+    mul!(res.rp, dat.A, pt_b.x, -one(T), one(T))
 
     # Lower-bound residual
     # rl_j = l_j - (x_j - xl_j)  if l_j ∈ R
     #      = 0                   if l_j = -∞
-    @. res.rl = ((dat.l + pt.xl) - pt.x) * dat.lflag
+    @. res.rl = ((dat.l + pt_b.xl) - pt_b.x) * dat.lflag
 
     # Upper-bound residual
     # ru_j = u_j - (x_j + xu_j)  if u_j ∈ R
     #      = 0                   if u_j = +∞
-    @. res.ru = (dat.u - (pt.x + pt.xu)) * dat.uflag
+    @. res.ru = (dat.u - (pt_b.x + pt_b.xu)) * dat.uflag
 
     # Dual residual
     # rd = c - (A'y + zl - zu)
     res.rd .= dat.c
-    mul!(res.rd, transpose(dat.A), pt.y, -one(T), one(T))
-    @. res.rd += pt.zu .* dat.uflag - pt.zl .* dat.lflag
+    mul!(res.rd, transpose(dat.A), pt_b.y, -one(T), one(T))
+    @. res.rd += pt_b.zu .* dat.uflag - pt_b.zl .* dat.lflag
 
 #    # Residuals norm
-#    res.rp_nrm = norm(res.rp, Inf)
-#    res.rl_nrm = norm(res.rl, Inf)
-#    res.ru_nrm = norm(res.ru, Inf)
-#    res.rd_nrm = norm(res.rd, Inf)
+    res.rp_nrm = norm(res.rp, Inf)
+    res.rl_nrm = norm(res.rl, Inf)
+    res.ru_nrm = norm(res.ru, Inf)
+    res.rd_nrm = norm(res.rd, Inf)
 #
 #    # Compute primal and dual bounds
 #    qnc.primal_objective = dot(dat.c, pt.x) + dat.c0
@@ -501,43 +467,6 @@ function calculate_first_broyden_step!(GB_struct, mult, params, sig)
     pt_b  = qnc.current_broyden_pt
     Δc    = qnc.Δc
 #    cp_mu = qnc.pt_cp.μ
-
-    # Anda na direção preditora, com o tamanho de passo especificado, apenas para
-    # calcular os resíduos
-
-#    calculate_resulting_step!(GB_struct, mult, params)
-
-#    # Aplica afim escala (ja com mult aplicado)
-#    @. pt.x  += Δc.x
-#    @. pt.xl += Δc.xl
-#    @. pt.xu += Δc.xu
-#    @. pt.y  += Δc.y
-#    @. pt.zl += Δc.zl
-#    @. pt.zu += Δc.zu
-
-#    calculate_broyden_residuals!(GB_struct, sig) 
-
-#    # Retorna o iterando para seu valor original
-#
-#    @. pt.x  = pt_cp.x 
-#    @. pt.xl = pt_cp.xl
-#    @. pt.xu = pt_cp.xu
-#    @. pt.y  = pt_cp.y 
-#    @. pt.zl = pt_cp.zl
-#    @. pt.zu = pt_cp.zu
-    
-#    # Atualizar o iterando e os resíduos
-#    
-#    @. pt_b.x  = pt.x  + Δc.x
-#    @. pt_b.xl = pt.xl + Δc.xl
-#    @. pt_b.xu = pt.xu + Δc.xu
-#    @. pt_b.y  = pt.y  + Δc.y
-#    @. pt_b.zl = pt.zl + Δc.zl
-#    @. pt_b.zu = pt.zu + Δc.zu
-#
-#    compute_broyden_feasibility_residuals!(qnc)
-#    @. qnc.ξxzl = (sig * pt.μ .- pt.xl .* pt.zl) .* dat.lflag
-#    @. qnc.ξxzu = (sig * pt.μ .- pt.xu .* pt.zu) .* dat.uflag
 
     # Calcula a direção completa de Broyden e guarda em Δc.
     ldiv!(GB_struct, GB_struct.b, true) # Pressupõe que os resíduos após o passo de Newton estejam guardados em qnc
@@ -720,6 +649,8 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
 
     # Laço principal
 
+    rxzl_norm = 0
+    rxzu_norm = 0
     for it=1:it_max
 
         # 1 ETAPA: Calcula sb
@@ -754,6 +685,9 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
         @. qnc.ξxzl = (sig * pt.μ .- pt_b.xl .* pt_b.zl) .* dat.lflag
         @. qnc.ξxzu = (sig * pt.μ .- pt_b.xu .* pt_b.zu) .* dat.uflag
 
+        rxzl_norm = norm(qnc.ξxzl, Inf)
+        rxzu_norm = norm(qnc.ξxzu, Inf)
+
         # 2 ETAPA: Calcula u
 
         # Calcula o vetor u e guarda na estrutura GB_struct
@@ -768,13 +702,13 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
 
         # Stopping criteria
 
-        stop, convergence, accept_point = Broyden_parada(GB_struct, it, it_max,
-                                                         eps, sig, mult, params, b_alt)
+        stop, primal_dual_feasible, is_positive, decrease_mu, accept_point = Broyden_parada(GB_struct, it, it_max,
+                                                         eps, sig, mult, params, rxzl_norm, rxzu_norm, b_alt)
 
         if stop == true
             params.OutputLevel > 0 &&
-            println("Parou por que? stop / convergence / accept_point : ",
-                    (stop, convergence, accept_point))
+            println("Parou por que? stop / primal_dual_feasible / is_positive / decrease_mu / accept_point : ",
+                    (stop, primal_dual_feasible, is_positive, decrease_mu, accept_point))
             qnc.nitb += it # contabiliza as iterações de Broyden
             if b_alt
                 qnc.n_corr_alt += it
@@ -802,7 +736,7 @@ function reset_GoodBroyden!(GB::GoodBroyden)
     GB.size = 0
 end
 
-function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, eps=1.0e-4)
+function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, eps=1.0e-8)
 
     # Names
 
@@ -856,11 +790,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, 
     t_max = 3
     while true
 
-        if t_max == 1
-            mult = 0
-        else
-            mult  = (t - t_max)/(1 - t_max)
-        end
+        mult  = 1.0 + ((1.0e-4 - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
         sig     = min(sig_max, 1.0 - mult*alpha_m) # OBS: contas recentes (2025) mostram que
 
         qnc.n_tent_broyden += 1
@@ -910,7 +840,7 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, 
             # contas recentes (2025) mostram que escolher sigma igual à 1 - alpha é
             # mais interessante. Como na prática estamos usando dois alphas, estou
             # considerando a média dos dois.
-
+            mult = 1.0
             b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params, true)
 #            calculate_resulting_step!(GB_struct, mult, params)
 

@@ -140,6 +140,7 @@ function solve_newton_system!(Δ::Point{T, Tv},
     ) where{T, Tv<:AbstractVector{T}}
 
     pt = qnc.pt
+
     dat = qnc.dat
 
     # I. Solve augmented system
@@ -166,13 +167,13 @@ function solve_newton_system!(Δ::Point{T, Tv},
     Δ.κ = zero(T)
 
     # Check Newton residuals
-    # @printf "Newton residuals:\n"
-    # @printf "|rp|   = %16.8e\n" norm(dat.A * Δ.x - ξp, Inf)
-    # @printf "|rl|   = %16.8e\n" norm((Δ.x - Δ.xl) .* dat.lflag - ξl, Inf)
-    # @printf "|ru|   = %16.8e\n" norm((Δ.x + Δ.xu) .* dat.uflag - ξu, Inf)
-    # @printf "|rd|   = %16.8e\n" norm(dat.A'Δ.y + Δ.zl - Δ.zu - ξd, Inf)
-    # @printf "|rxzl| = %16.8e\n" norm(pt.zl .* Δ.xl + pt.xl .* Δ.zl - ξxzl, Inf)
-    # @printf "|rxzu| = %16.8e\n" norm(pt.zu .* Δ.xu + pt.xu .* Δ.zu - ξxzu, Inf)
+     @printf "Newton residuals:\n"
+     @printf "|rp|   = %16.8e\n" norm(dat.A * Δ.x - ξp, Inf)
+     @printf "|rl|   = %16.8e\n" norm((Δ.x - Δ.xl) .* dat.lflag - ξl, Inf)
+     @printf "|ru|   = %16.8e\n" norm((Δ.x + Δ.xu) .* dat.uflag - ξu, Inf)
+     @printf "|rd|   = %16.8e\n" norm(dat.A'Δ.y + Δ.zl - Δ.zu - ξd, Inf)
+     @printf "|rxzl| = %16.8e\n" norm(pt.zl .* Δ.xl + pt.xl .* Δ.zl - ξxzl, Inf)
+     @printf "|rxzu| = %16.8e\n" norm(pt.zu .* Δ.xu + pt.xu .* Δ.zu - ξxzu, Inf)
 
     return nothing
 end
