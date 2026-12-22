@@ -81,7 +81,7 @@ LinearAlgebra.ldiv!(A::GoodBroyden, b, dont_deconcatenate = true) = begin # WARN
     solve_newton_system!(qnc.Δc, qnc, qnc.ξp, qnc.ξl, qnc.ξu, qnc.ξd, qnc.ξxzl,
                          qnc.ξxzu)
 
-    mm   = A.size[]
+    mm   = A.size
     if mm > 0 
 
         Δc = qnc.Δc
@@ -95,7 +95,7 @@ LinearAlgebra.ldiv!(A::GoodBroyden, b, dont_deconcatenate = true) = begin # WARN
 #        b2 = A.b
         concatenate(qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
 
-        mm   = A.size[]
+        mm   = A.size
         u    = nothing
         sb   = nothing
         rho  = nothing
