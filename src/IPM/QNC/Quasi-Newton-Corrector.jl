@@ -174,7 +174,7 @@ function decrease_mu_test(qnc, sig, eps, b_alt, params, mult)
     pt_b  = qnc.current_broyden_pt
     mu_tmp = (dot(pt.xl + mult * params.StepDampFactor * qnc.αp * Δ.xl, pt.zl + mult * params.StepDampFactor * qnc.αd * Δ.zl) + dot(pt.xu + mult * params.StepDampFactor * qnc.αp * Δ.xu, pt.zu + mult * params.StepDampFactor * qnc.αd * Δ.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
 #    if pt_b.μ <= sig*pt.μ + 0.01*(1 - sig)*pt.μ
-    if pt_b.μ <= mu_tmp   + 0.01*(pt.μ - mu_tmp)
+    if pt_b.μ <= mu_tmp   + 0.5*(pt.μ - mu_tmp)
         if !(b_alt)
             return positivity_test(qnc, eps)
         end
@@ -184,7 +184,7 @@ function decrease_mu_test(qnc, sig, eps, b_alt, params, mult)
 
 end
 
-function primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm)
+function primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm, epsF)
     # A checagem de viabilidade é delicada. Em alguns testes exigir isso pareceu muito rígido, e estava rejeitando muitos pontos. Em outros, não exigir leva a aceitar alguns pontos que decrescem mu, mas se tornam cada vez mais inviáveis. Outra coisa é que o ponto inicial do Tulip começa inviável, e creio que demora algumas iterações até ele ficar aceitável por esse critério.
     res = qnc.res
     dat = qnc.dat
@@ -195,10 +195,11 @@ function primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm)
 #           rxzl_norm, 
 #           rxzu_norm
 #          ) > eps
+          ) > epsF
 #          ) > 1.0e-6
-          ) > 1.0e-4
+#          ) > 1.0e-4
 #          ) > 1.0e-2
-#        return false 
+        return false 
 #        return true 
     end
 
@@ -788,7 +789,7 @@ function solve_Broyden_system!(GB_struct :: GoodBroyden, qnc :: QNC, it, b_alt, 
 
 end
 
-function broyden_stopping_criteria(GB_struct, eps, sig, mult, params, rxzl_norm, rxzu_norm, b_alt)
+function broyden_stopping_criteria(GB_struct, eps, sig, mult, params, rxzl_norm, rxzu_norm, b_alt, epsF)
 
     qnc   = GB_struct.qnc
     dat   = qnc.dat
@@ -797,7 +798,7 @@ function broyden_stopping_criteria(GB_struct, eps, sig, mult, params, rxzl_norm,
     Δ     = qnc.Δ
     Δc    = qnc.Δc
 
-    primal_dual_feasible = primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm)
+    primal_dual_feasible = primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm, epsF)
     is_positive   = positivity_test(qnc, eps)
     decrease_mu  = decrease_mu_test(qnc, sig, eps, b_alt, params, mult)
 
@@ -822,6 +823,7 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
     Δc      = qnc.Δc
     m       = qnc.pt.m
     n       = qnc.pt.n
+    res     = qnc.res
 
     # Inicialização do vetor Δc
     @. Δc.x  = 0 
@@ -839,6 +841,8 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
     # Construção do iterando inicial do método de Broyden. 
     compute_Broyden_starting_point(qnc, params, mult, sig)
 
+    epsF = max(res.rp_nrm, res.rl_nrm, res.ru_nrm, res.rd_nrm) 
+
     # Laço principal
     accept_point = false
     for it=1:it_max
@@ -846,7 +850,7 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
         rxzl_nrm, rxzu_nrm = update_Broyden_iterate!(GB_struct, sig) # Atualiza o iterando
         perform_Broyden_update!(GB_struct) # Atualiza a matriz
         # Se o critério de parada tiver sido satisfeito, pare e aceite o ponto.
-        if broyden_stopping_criteria(GB_struct, eps, sig, mult, params, rxzl_nrm, rxzu_nrm, b_alt)
+        if broyden_stopping_criteria(GB_struct, eps, sig, mult, params, rxzl_nrm, rxzu_nrm, b_alt, epsF)
             accept_point = true
             break
         end
