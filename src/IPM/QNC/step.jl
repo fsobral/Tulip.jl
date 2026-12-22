@@ -31,6 +31,10 @@ function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}, GB_struct) where{
     clamp!(qnc.regP, sqrt(eps(T)), one(T))
     clamp!(qnc.regD, sqrt(eps(T)), one(T))
 
+#    # Turn off regularizations
+#    qnc.regD .*= 0
+#    qnc.regP .*= 0
+
     # Update factorization
     nbump = 0
     while nbump <= 3
@@ -50,13 +54,15 @@ function compute_step!(qnc::QNC{T, Tv}, params::IPMOptions{T}, GB_struct) where{
     # TODO: throw a custom error for numerical issues
     nbump < 3 || throw(PosDefException(0))  # factorization could not be saved
 
+
+
     # II. Compute search direction
     Δ  = qnc.Δ
     Δc = qnc.Δc
 
     # Affine-scaling direction and associated step size
     @timeit qnc.timer "Predictor" compute_predictor!(qnc::QNC)
-    qnc.αp, qnc.αd = max_step_length_pd(qnc.pt, qnc.Δ) 
+    qnc.αp, qnc.αd = max_step_length_pd(qnc.pt, qnc.Δ)
 
     # TODO: if step size is large enough, skip corrector
 
@@ -129,7 +135,7 @@ Solve the Newton system
 
 # Arguments
 - `Δ`: Search direction, modified
-- `qnc`: The MPC optimizer
+- `qnc`: The QNC optimizer
 - `hx, hy, hz, h0`: Terms obtained in the preliminary augmented system solve
 - `ξp, ξd, ξu, ξg, ξxs, ξwz, ξtk`: Right-hand side vectors
 """
@@ -167,13 +173,14 @@ function solve_newton_system!(Δ::Point{T, Tv},
     Δ.κ = zero(T)
 
     # Check Newton residuals
-     @printf "Newton residuals:\n"
-     @printf "|rp|   = %16.8e\n" norm(dat.A * Δ.x - ξp, Inf)
-     @printf "|rl|   = %16.8e\n" norm((Δ.x - Δ.xl) .* dat.lflag - ξl, Inf)
-     @printf "|ru|   = %16.8e\n" norm((Δ.x + Δ.xu) .* dat.uflag - ξu, Inf)
-     @printf "|rd|   = %16.8e\n" norm(dat.A'Δ.y + Δ.zl - Δ.zu - ξd, Inf)
-     @printf "|rxzl| = %16.8e\n" norm(pt.zl .* Δ.xl + pt.xl .* Δ.zl - ξxzl, Inf)
-     @printf "|rxzu| = %16.8e\n" norm(pt.zu .* Δ.xu + pt.xu .* Δ.zu - ξxzu, Inf)
+#     @printf "Newton residuals:\n"
+#     @printf "|rp|   = %16.8e\n" norm(dat.A * Δ.x - ξp, Inf)
+#     @printf "|rl|   = %16.8e\n" norm((Δ.x - Δ.xl) .* dat.lflag - ξl, Inf)
+#     @printf "|ru|   = %16.8e\n" norm((Δ.x + Δ.xu) .* dat.uflag - ξu, Inf)
+#     @printf "|rd|   = %16.8e\n" norm(dat.A'Δ.y + Δ.zl - Δ.zu - ξd, Inf)
+#     @printf "|rxzl| = %16.8e\n" norm(pt.zl .* Δ.xl + pt.xl .* Δ.zl - ξxzl, Inf)
+#     @printf "|rxzu| = %16.8e\n" norm(pt.zu .* Δ.xu + pt.xu .* Δ.zu - ξxzu, Inf)
+
 
     return nothing
 end
@@ -201,7 +208,7 @@ function max_step_length_pd(pt::Point{T, Tv}, δ::Point{T, Tv}) where{T, Tv<:Abs
 end
 
 """
-    compute_predictor!(qnc::MPC) -> Nothing
+    compute_predictor!(qnc::QNC) -> Nothing
 """
 function compute_predictor!(qnc::QNC)
 
