@@ -77,7 +77,7 @@ LinearAlgebra.ldiv!(A::GoodBroyden, b, dont_deconcatenate = true) = begin # WARN
 
         Δc = qnc.Δc
 
-        concatenate(qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
+        concatenate!(qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # Constrói o lado direito
 
         mm   = A.size
         u    = nothing
@@ -94,7 +94,7 @@ LinearAlgebra.ldiv!(A::GoodBroyden, b, dont_deconcatenate = true) = begin # WARN
 
         end
 
-        deconcatenate(A.qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
+        deconcatenate!(A.qnc, b, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
     end
 
     nothing
@@ -192,7 +192,12 @@ function primal_dual_feasibility_test(qnc, eps, rxzl_norm, rxzu_norm, epsF)
 
 end
 
-function deconcatenate(qnc, v, x, xl, xu, y, zl, zu)
+"""
+deconcatenate!
+
+Divide o vetor v em partes as armazena em x, xl, xu, y, zl, zu, substituindo qualquer valor previamente armazenado nesses vetores.
+"""
+function deconcatenate!(qnc, v, x, xl, xu, y, zl, zu)
 
     m   = qnc.pt.m
     n   = qnc.pt.n
@@ -205,7 +210,12 @@ function deconcatenate(qnc, v, x, xl, xu, y, zl, zu)
 
 end
 
-function concatenate(qnc, v, x, xl, xu, y, zl, zu)
+"""
+concatenate!
+
+Concatena x, xl, xu, y, zl, zu em v, substituindo qualquer valor armazenado previamente em v.
+"""
+function concatenate!(qnc, v, x, xl, xu, y, zl, zu)
 
     m                 = qnc.pt.m
     n                 = qnc.pt.n
@@ -218,6 +228,14 @@ function concatenate(qnc, v, x, xl, xu, y, zl, zu)
 
 end
 
+"""
+compute_broyden_feasibility_residuals!
+
+Calcula os resíduos do ponto pt_b = qnc.current_broyden_pt como no Tulip original.
+
+Modifica qnc.res.
+
+"""
 function compute_broyden_feasibility_residuals!(qnc::QNC{T}) where{T}
 
     pt_b = qnc.current_broyden_pt
@@ -290,12 +308,19 @@ function compute_corrector!(GB_struct, mult, sig, it_max, eps, params, b_alt = f
 #    ) / pt.p
 
     # Compute Broyden corrector
-    @timeit qnc.timer "Broyden" accept_point = Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt) 
+    @timeit qnc.timer "Broyden" accept_point = broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt) 
 
     return accept_point
 end
 
-function compute_Broyden_starting_point(qnc, params, mult, sig)
+"""
+compute_broyden_starting_point!
+
+Calcula o ponto inicial do método de Broyden, que será qnc.pt somado com o passo preditor (multiplicado de seus maiores tamanhos de passos obtidos por max_step_length_pd).
+
+Esta função modifica apenas pt_b = qnc.current_broyden_pt.
+"""
+function compute_broyden_starting_point!(qnc, params, mult, sig)
 
     # Apelidos
     dat     = qnc.dat
@@ -332,7 +357,17 @@ function compute_Broyden_starting_point(qnc, params, mult, sig)
 
 end
 
-function update_Broyden_iterate!(GB_struct, sig)
+"""
+update_broyden_iterate!
+
+Atualiza pt_b = qnc.current_broyden_pt com o mais novo passo de Broyden calculado, calcula seu \\mu (armazena em pt_b.μ), e calcula os resíduos de complementaridade.
+
+Modifica pt_b, qnc.res, qnc.ξxzl e qnc.ξxzu.
+
+Retorna as normas infinito de qnc.ξxzl e qnc.ξxzu, para o caso de ser necessário usar.
+
+"""
+function update_broyden_iterate!(GB_struct, sig)
 
     # Apelidos
     qnc     = GB_struct.qnc
@@ -367,12 +402,13 @@ function update_Broyden_iterate!(GB_struct, sig)
 end
 
 """
-perform_Broyden_update!
+perform_broyden_update!
 
 Esta função atualiza os dados necessários em GB_struct para conseguirmos inverter B_{k+1}, onde k é a iteração de Broyden atual. Mais especificamente, preenche GB_struct com o vetor u que falta para podermos calcular a inversa da matriz dos coeficientes na próxima iteração.
 
+Modifica GB_struct.
 """
-function perform_Broyden_update!(GB_struct)
+function perform_broyden_update!(GB_struct)
 
     # Apelidos 
     qnc   = GB_struct.qnc
@@ -395,7 +431,7 @@ function perform_Broyden_update!(GB_struct)
     # Resolve o sistema, mas guarda a solução em Δc
     ldiv!(GB_struct, GB_struct.b) # Pressupõe que os resíduos do iterando mais atual estejam guardados em qnc
     # Concatena a solução de Δc em u
-    concatenate(qnc, u, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
+    concatenate!(qnc, u, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
 
     # Atualiza a estrutura GB_struct 
     update!(GB_struct)
@@ -403,12 +439,12 @@ function perform_Broyden_update!(GB_struct)
 end
 
 """
-solve_Broyden_system!
+solve_broyden_system!
 
 Esta função resolve o sistema de Broyden, onde a matriz dos coeficientes pode ser determinada pelas informações em GB_struct, e o lado direito por informaçõesem qnc. Esta função modifica Δc e GB_struct.sb[GB_struct.size + 1], onde este último é uma concatenação das direções em Δc.
 
 """
-function solve_Broyden_system!(GB_struct :: GoodBroyden, qnc :: QNC, it, b_alt, params)
+function solve_broyden_system!(GB_struct :: GoodBroyden, qnc :: QNC, it, b_alt, params)
 
     gb_size = GB_struct.size
     m       = qnc.pt.m
@@ -454,7 +490,7 @@ function solve_Broyden_system!(GB_struct :: GoodBroyden, qnc :: QNC, it, b_alt, 
         end
 
         # Concatena as partes de Δc em um único vetor sb
-        concatenate(qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # preenche o sb com as entradas de Δc 
+        concatenate!(qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # preenche o sb com as entradas de Δc 
 
     else
         # Calcula sb pelas fórmulas do Broyden Bom eficiente
@@ -462,7 +498,7 @@ function solve_Broyden_system!(GB_struct :: GoodBroyden, qnc :: QNC, it, b_alt, 
         @. sb += GB_struct.u[gb_size] * mask
 
         # Desconcatena sb para guardar as direções no formato do Tulip
-        deconcatenate(GB_struct.qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
+        deconcatenate!(GB_struct.qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu)
 
         # Controlar o tamanho de passo no método alternativo
         if b_alt
@@ -476,7 +512,7 @@ function solve_Broyden_system!(GB_struct :: GoodBroyden, qnc :: QNC, it, b_alt, 
             @. Δc.zl   = (params.StepDampFactor * alpha_b_d) * Δc.zl
             @. Δc.zu   = (params.StepDampFactor * alpha_b_d) * Δc.zu
             # Concatena as partes de Δc em um único vetor sb
-            concatenate(qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # preenche o sb com as entradas de Δc 
+            concatenate!(qnc, sb, Δc.x, Δc.xl, Δc.xu, Δc.y, Δc.zl, Δc.zu) # preenche o sb com as entradas de Δc 
         end
 
     end
@@ -507,7 +543,17 @@ function broyden_stopping_criteria(GB_struct, eps, sig, mult, params, rxzl_norm,
 
 end 
 
-function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
+"""
+broyden!
+
+Executa as iterações do método de Broyden.
+
+A direção resultante da soma do passo preditor com os passos de Broyden são armazenados em GB_struct.qnc.Δc. Retorna verdadeiro, se o ponto pt_b final for viável, indicando que o iterando será aceito. Caso contrário retorna falso, indicando que o iterando será rejeitado. 
+
+Essa função modifica GB_struct (não apenas GB_struct.qnc.Δc).
+
+"""
+function broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
 
     # Apelidos
     qnc     = GB_struct.qnc
@@ -534,16 +580,16 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
     end
 
     # Construção do iterando inicial do método de Broyden. 
-    compute_Broyden_starting_point(qnc, params, mult, sig)
+    compute_broyden_starting_point!(qnc, params, mult, sig)
 
     epsF = max(res.rp_nrm, res.rl_nrm, res.ru_nrm, res.rd_nrm) 
 
     # Laço principal
     accept_point = false
     for it=1:it_max
-        solve_Broyden_system!(GB_struct, qnc, it, b_alt, params) # Descobre a direção
-        rxzl_nrm, rxzu_nrm = update_Broyden_iterate!(GB_struct, sig) # Atualiza o iterando
-        perform_Broyden_update!(GB_struct) # Atualiza a matriz
+        solve_broyden_system!(GB_struct, qnc, it, b_alt, params) # Descobre a direção
+        rxzl_nrm, rxzu_nrm = update_broyden_iterate!(GB_struct, sig) # Atualiza o iterando
+        perform_broyden_update!(GB_struct) # Atualiza a matriz
         # Se o critério de parada tiver sido satisfeito, pare e aceite o ponto.
         if broyden_stopping_criteria(GB_struct, eps, sig, mult, params, rxzl_nrm, rxzu_nrm, b_alt, epsF)
             accept_point = true
@@ -578,6 +624,12 @@ function Broyden!(GB_struct, mult, sig, it_max, eps, params, b_alt = false)
     return accept_point
 end
 
+"""
+reset_GoodBroyden!
+
+Retorna GB.size para 0. Isso reinicia o contador da estrutura GB, o que é necessário se quisermos executar novamente o método de Broyden usando a mesma estrutura. Suas outras entradas não precisam ser reiniciadas, pois todas são substituidas ao longo das iterações, de modo que seus valores não influenciam mais.
+
+"""
 function reset_GoodBroyden!(GB::GoodBroyden)
     # Não é necessário resetar qnc, pois essa entrada sempre vai ser ocupada pela mesma estrutura que já havia sido criada. Portanto, resetamos apenas os outros campos.
     # Na verdade, a única parte de GB que precisa ser resetada é o GB.size, pois todo o resto sempre é substituído intencionalmente com os vetores necessários. Por esse motivo, o seguinte bloco de código foi comentado:
@@ -590,6 +642,69 @@ function reset_GoodBroyden!(GB::GoodBroyden)
 #    GB.rho .= 0
     
     GB.size = 0
+end
+
+"""
+try_broyden!
+
+Esta função testa diferentes tamanhos de passo para o passo preditor, em busca de facilitar a obtenção de um próximo iterando pelo método de Broyden, onde o iterando deve ser suficientemente viável primal-dual, e satisfazer as restrições de não-negatividade.
+
+Os testes começam pelo maior tamanho de passo (encontrado por max_step_length_pd), e vão reduzindo esse passo proporcionalmente a t_max até 0.
+
+Se o argumento b_alt for passado como false, o método de Broyden executado será o método padrão (passos de tamanho 1). Caso b_alt = false, será usado o método alternativo de Broyden (passos com comprimentos menores, calculados pela max_step_length_pd).
+
+Esta função retorna true, caso o ponto obtido tenha sido aceito. Neste caso, a direção será armazenada em GB_struct.qnc.Δc.
+
+Esta função modifica a estrutura GB_struct (não apenas GB_struct.qnc.Δc, mas também outros de seus campos).
+"""
+function try_broyden!(GB_struct, sig_max, it_max, eps, params, t_max, alpha_m, b_alt)
+
+    qnc = GB_struct.qnc
+
+    if b_alt
+        params.OutputLevel > 0 && println("===\n\n    Laço do método de Broyden Alternativo\n\n===")
+    else
+        params.OutputLevel > 0 && println("===\n\n    Laço do método de Broyden padrão\n\n===")
+    end
+
+    mult_min = 0.5 # Menor valor aceitável para mult. Lembre que mult perto de 0 significa dar passos preditores quase nulos.
+
+    for t=1:t_max # Laço do Broyden:
+        # Padrão (passo de tamanho fixo 1), se b_alt = false;
+        # Alternativo (passos controlados para manter a não-negatividade), se b_alt = true.
+
+        # Calcula o mult (redução no passo de preditor)
+        if t_max == 1
+            mult = 1.0
+        else
+            mult  = 1.0 + ((mult_min - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
+        end
+        # Calcula o sigma
+        sig     = min(sig_max, 1.0 - mult*alpha_m) 
+
+        qnc.n_tent_broyden += 1
+        params.OutputLevel > 0 && println("Testagem: ", t)
+        params.OutputLevel > 0 && println("Alfa (médio) = ", alpha_m)
+        params.OutputLevel > 0 && println("mult * Alfa (médio) = ", mult*alpha_m)
+        params.OutputLevel > 0 && println("Sigma = ", sig)
+
+        b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params, b_alt)
+
+        reset_GoodBroyden!(GB_struct) # Resetar a estrutura GoodBroyden para a próxima iteração
+
+        params.OutputLevel > 0 && println("Status (Broyden) = ", b_status)
+        params.OutputLevel > 0 && println("===\n\n    Fim do laço de Broyden\n\n===")
+
+        if b_status # Aceitou o ponto
+            if b_alt
+                qnc.n_sucesso_b_alt += 1 # Contabiliza o sucesso do método alternativo
+            else
+                qnc.n_sucesso_b_padrao += 1 # Contabilizar o sucesso do Broyden padrão
+            end
+            return true
+        end
+    end
+    return false
 end
 
 function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, eps=1.0e-8)
@@ -608,49 +723,12 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, 
     c       = dat.c
     it_max  = qnc.it_max_broyden
 
-    mult    = 1.0
-    mult_min = 0.5 # Menor valor aceitável para mult. Lembre que mult perto de 0 significa dar passos preditores quase nulos.
     alpha_m = 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)
 
-
-    t_max = 3 # Número máximo de tentativas de Broyden
-    standard_broyden_success = false
-    for t=1:t_max # Laço do Broyden padrão (passo de tamanho fixo 1)
-
-        # Calcula o mult (redução no passo de preditor)
-        if t_max == 1
-            mult = 1.0
-        else
-            mult  = 1.0 + ((mult_min - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
-        end
-        # Calcula o sigma
-        sig     = min(sig_max, 1.0 - mult*alpha_m) 
-
-        qnc.n_tent_broyden += 1
-        params.OutputLevel > 0 && println("Testagem: ", t)
-        params.OutputLevel > 0 && println("Alfa (médio) = ", alpha_m)
-        params.OutputLevel > 0 && println("mult * Alfa (médio) = ", mult*alpha_m)
-        params.OutputLevel > 0 && println("Sigma = ", sig)
-
-        b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params)
-
-        reset_GoodBroyden!(GB_struct) # Resetar a estrutura GoodBroyden para a próxima iteração
-
-        params.OutputLevel > 0 && println("Status (Broyden) = ", b_status)
-
-        nothing
-
-        if b_status # Aceitou o ponto
-            qnc.n_sucesso_b_padrao += 1 # Contabilizar o sucesso do Broyden padrão
-            standard_broyden_success = true
-            break # Interrompe o laço for
-        end
-    end
-
-#    if standard_broyden_success # O Broyden padrão conseguiu definir o próximo iterando
-#        return nothing # Interrompe a função aqui 
-#    end
-
+    # Método de Broyden padrão
+    t_max = 3 # Número máximo de tentativas de Broyden (padrão)
+    standard_broyden_success = try_broyden!(GB_struct, sig_max, it_max, eps, params, t_max, alpha_m, false) # Laço de tentativas do método de Broyden padrão
+    
     alternative_broyden_success = false # Define o status do método alternativo
     if !(standard_broyden_success) # O Broyden padrão não encontrou o próximo iterando
         println("WARNING: Não foi possível determinar alpha e sigma de modo a \
@@ -659,30 +737,13 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, 
                 central. Para contornar isso, será aplicado um método \
                 quasi-newton alternativo.")
 
+        # Método de Broyden alternativo
         t_max = 1 # A princípio, queremos fazer só uma iteração desse método, mas deixei isso aqui para podermos testar
-        alternative_broyden_success = false
-        for t=1:t_max # Laço do Broyden alternativo (passos controlados para manter a não-negatividade)
+        alternative_broyden_success = try_broyden!(GB_struct, sig_max, it_max, eps, params, t_max, alpha_m, true) # Laço de tentativas do método de Broyden alternativo
 
-            # Calcula o mult (redução no passo de preditor)
-            if t_max == 1
-                mult = 1.0
-            else
-                mult  = 1.0 + ((mult_min - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
-            end
-            # Calcula o sigma
-            sig     = min(sig_max, 1.0 - mult*alpha_m) 
-
-            b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params, true)
-            reset_GoodBroyden!(GB_struct) # Resetar a estrutura GoodBroyden para a próxima iteração
-
-            if b_status # Aceitou o ponto
-                qnc.n_sucesso_b_alt += 1 # Contabiliza o sucesso do método alternativo
-                alternative_broyden_success = true
-                break # Interrompe o laço for
-            end
-        end
     end
 
+    # Salvaguarda: anda apenas na direção preditora, sem correções, caso nenhum dos métodos padrão ou alternativo encontre o próximo iterando.
     if !(standard_broyden_success) && !(alternative_broyden_success)  # Ambos os métodos de Broyden padrão e alternativo não conseguiram encontrar o próximo iterando
 
         println("WARNING: O método alternativo falhou. Andando apenas na \
