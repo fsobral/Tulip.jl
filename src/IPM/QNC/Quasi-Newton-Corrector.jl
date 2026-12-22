@@ -174,7 +174,7 @@ function decrease_mu_test(qnc, sig, eps, b_alt, params, mult)
     pt_b  = qnc.current_broyden_pt
     mu_tmp = (dot(pt.xl + mult * params.StepDampFactor * qnc.αp * Δ.xl, pt.zl + mult * params.StepDampFactor * qnc.αd * Δ.zl) + dot(pt.xu + mult * params.StepDampFactor * qnc.αp * Δ.xu, pt.zu + mult * params.StepDampFactor * qnc.αd * Δ.zu) + pt.hflag * (pt.τ * pt.κ)) / (pt.p + pt.hflag)
 #    if pt_b.μ <= sig*pt.μ + 0.01*(1 - sig)*pt.μ
-    if pt_b.μ <= mu_tmp   + 0.5*(pt.μ - mu_tmp)
+    if pt_b.μ <= mu_tmp   + 1.0e-8*(pt.μ - mu_tmp)
         if !(b_alt)
             return positivity_test(qnc, eps)
         end
@@ -1044,46 +1044,25 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, 
     c       = dat.c
     it_max  = qnc.it_max_broyden
 
-    ######### É bom levar em conta que o Tulip resolve um sistema envolvendo as
-    ######### seguintes condições KKT:
-    ######### A^T \lambda + zl - zu  = c
-    #########                   A x  = b
-    #########           xl_i * zl_i  = \tau, i = 1, ..., n
-    #########           xu_i * zu_i  = \tau, i = 1, ..., n
-    #########        xl, xu, zl, zu >= 0
-    ######### Então, eles estão em busca de um ponto com 5 entradas (que também
-    ######### são vetores): (x, xl, xu, zl, zu).
-    ######### Também vou deixar aqui mais duas fórmulas para eu lembrar depois:
-    ######### x - xl = l
-    ######### x + xu = u
-
-    #GB_struct = GoodBroyden(qnc, it_max)
     qncGB     = GB_struct.qnc # TODO: É o mesmo que usar qnc no lugar de qncGB, mas precisaria substituir tudo.
 
     mult    = 1.0
+    mult_min = 0.5 # Menor valor aceitável para mult. Lembre que mult perto de 0 significa dar passos preditores quase nulos.
     alpha_m = 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)
-#    sig     = min(sig_max, 1.0 - alpha_m) # OBS: contas recentes (2025) mostram que
-    # escolher sigma igual à 1 - alpha é mais interessante. Como na prática 
-    # estamos usando dois alphas, estou considerando a média dos dois.
 
-#    cp_x, cp_xl, cp_xu, cp_y, cp_zl, cp_zu, cp_mu = qncGB.pt_cp.x,
-#    qncGB.pt_cp.xl, qncGB.pt_cp.xu, qncGB.pt_cp.y, qncGB.pt_cp.zl,
-#    qncGB.pt_cp.zu, qncGB.pt_cp.μ # Nomes
-#
-#    copyto!(cp_x, pt.x)
-#    copyto!(cp_xl, pt.xl)
-#    copyto!(cp_xu, pt.xu)
-#    copyto!(cp_y, pt.y)
-#    copyto!(cp_zl, pt.zl)
-#    copyto!(cp_zu, pt.zu)
-#    qncGB.pt_cp.μ = pt.μ
 
-    t = 1
-    t_max = 3
-    while true
+    t_max = 3 # Número máximo de tentativas de Broyden
+    standard_broyden_success = false
+    for t=1:t_max # Laço do Broyden padrão (passo de tamanho fixo 1)
 
-        mult  = 1.0 + ((1.0e-4 - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
-        sig     = min(sig_max, 1.0 - mult*alpha_m) # OBS: contas recentes (2025) mostram que
+        # Calcula o mult (redução no passo de preditor)
+        if t_max == 1
+            mult = 1.0
+        else
+            mult  = 1.0 + ((mult_min - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
+        end
+        # Calcula o sigma
+        sig     = min(sig_max, 1.0 - mult*alpha_m) 
 
         qnc.n_tent_broyden += 1
         params.OutputLevel > 0 && println("Testagem: ", t)
@@ -1091,100 +1070,231 @@ function Quasi_Newton_Corrector!(qnc::QNC, params, GB_struct, sig_max = 0.9995, 
         params.OutputLevel > 0 && println("mult * Alfa (médio) = ", mult*alpha_m)
         params.OutputLevel > 0 && println("Sigma = ", sig)
 
-        b_status       = compute_corrector!(GB_struct, mult, sig, it_max, eps, params) 
-#        GB_struct.size = 0 # Resetar a estrutura GoodBroyden para a próxima iteração
+        b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params)
+
         reset_GoodBroyden!(GB_struct) # Resetar a estrutura GoodBroyden para a próxima iteração
 
         params.OutputLevel > 0 && println("Status (Broyden) = ", b_status)
-        if b_status == true # Se encontrar um ponto em F_0 com decréscimo de mu, pare.
-#            calculate_resulting_step!(GB_struct, mult, params)
-            qnc.n_sucesso_b_padrao += 1
-            break
+
+        nothing
+
+        if b_status # Aceitou o ponto
+            qnc.n_sucesso_b_padrao += 1 # Contabilizar o sucesso do Broyden padrão
+            standard_broyden_success = true
+            break # Interrompe o laço for
         end
-        #mult *= eps^(1/t_max)#0.5
-        #sig   = min(sig_max, 1.0 - mult*alpha_m) # OBS: contas recentes (2025)
-        # mostram que escolher sigma igual à 1 - alpha é mais interessante
-
-#        # Descarta os deslocamentos feitos durante o método de Broyden e retorna mu
-#        # para seu valor original 
-#
-#        @. qncGB.pt.x  = cp_x
-#        @. qncGB.pt.xl = cp_xl
-#        @. qncGB.pt.xu = cp_xu
-#        @. qncGB.pt.y  = cp_y
-#        @. qncGB.pt.zl = cp_zl
-#        @. qncGB.pt.zu = cp_zu
-#        qncGB.pt.μ     = cp_mu
-
-        ##### AQUI COMEÇA O MÉTODO ALTERNATIVO #####
-
-        if t == t_max # 3 por padrao # 30 iterações é suficiente para praticamente
-            # zerar a diferença entre sig_max e sig (ela fica na ordem de 4.66e-10)
-
-            #error("Erro induzido no método alternativo para fins de debug.")
-            println("WARNING: Não foi possível determinar alpha e sigma de modo a \
-                    obter a convergência do passo corretor. Isso pode ter ocorrido \
-                    pois o ponto inicial não estava próximo o suficiente do caminho \
-                    central. Para contornar isso, será aplicado um método \
-                    quasi-newton alternativo.")
-
-            sig = min(sig_max, 1.0 - 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)) # OBS:
-            # contas recentes (2025) mostram que escolher sigma igual à 1 - alpha é
-            # mais interessante. Como na prática estamos usando dois alphas, estou
-            # considerando a média dos dois.
-            mult = 1.0
-            b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params, true)
-#            calculate_resulting_step!(GB_struct, mult, params)
-
-            if !(b_status)
-
-                println("WARNING: O método alternativo falhou. Andando apenas na \
-                        direção preditora, sem correções...")
-                qnc.n_it_b_fails += 1
-                qnc.n_sucesso_somente_preditor += 1
-
-#                # Descarta os deslocamentos feitos durante o método de Broyden e
-#                # retorna mu para seu valor original
-#
-#                @. qncGB.pt.x  = cp_x
-#                @. qncGB.pt.xl = cp_xl
-#                @. qncGB.pt.xu = cp_xu
-#                @. qncGB.pt.y  = cp_y
-#                @. qncGB.pt.zl = cp_zl
-#                @. qncGB.pt.zu = cp_zu
-#                qncGB.pt.μ     = cp_mu
-
-                # Anda apenas na direção preditora
-
-                @. Δc.x  = (params.StepDampFactor * qncGB.αp) * Δ.x
-                @. Δc.xl = (params.StepDampFactor * qncGB.αp) * Δ.xl
-                @. Δc.xu = (params.StepDampFactor * qncGB.αp) * Δ.xu
-                @. Δc.y  = (params.StepDampFactor * qncGB.αd) * Δ.y
-                @. Δc.zl = (params.StepDampFactor * qncGB.αd) * Δ.zl
-                @. Δc.zu = (params.StepDampFactor * qncGB.αd) * Δ.zu
-
-            else
-                qnc.n_sucesso_b_alt += 1
-            end
-
-            break
-
-        end
-
-        t += 1
     end
 
-#    # Retorna o ponto para sua posição inicial.
-#
-#    pt.x  .= cp_x
-#    pt.xl .= cp_xl
-#    pt.xu .= cp_xu
-#    pt.y  .= cp_y
-#    pt.zl .= cp_zl
-#    pt.zu .= cp_zu
+#    if standard_broyden_success # O Broyden padrão conseguiu definir o próximo iterando
+#        return nothing # Interrompe a função aqui 
+#    end
 
-    # Reseta o GB_struct
+    alternative_broyden_success = false # Define o status do método alternativo
+    if !(standard_broyden_success) # O Broyden padrão não encontrou o próximo iterando
+        println("WARNING: Não foi possível determinar alpha e sigma de modo a \
+                obter a convergência do passo corretor. Isso pode ter ocorrido \
+                pois o ponto inicial não estava próximo o suficiente do caminho \
+                central. Para contornar isso, será aplicado um método \
+                quasi-newton alternativo.")
 
+        t_max = 1 # A princípio, queremos fazer só uma iteração desse método, mas deixei isso aqui para podermos testar
+        alternative_broyden_success = false
+        for t=1:t_max # Laço do Broyden alternativo (passos controlados para manter a não-negatividade)
+
+            # Calcula o mult (redução no passo de preditor)
+            if t_max == 1
+                mult = 1.0
+            else
+                mult  = 1.0 + ((mult_min - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
+            end
+            # Calcula o sigma
+            sig     = min(sig_max, 1.0 - mult*alpha_m) 
+
+            b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params, true)
+            reset_GoodBroyden!(GB_struct) # Resetar a estrutura GoodBroyden para a próxima iteração
+
+            if b_status # Aceitou o ponto
+                qnc.n_sucesso_b_alt += 1 # Contabiliza o sucesso do método alternativo
+                alternative_broyden_success = true
+                break # Interrompe o laço for
+            end
+        end
+    end
+
+    if !(standard_broyden_success) && !(alternative_broyden_success)  # Ambos os métodos de Broyden padrão e alternativo não conseguiram encontrar o próximo iterando
+
+        println("WARNING: O método alternativo falhou. Andando apenas na \
+                direção preditora, sem correções...")
+        qnc.n_it_b_fails += 1 # Contabiliza as iterações onde só foram feitos passos preditores
+        qnc.n_sucesso_somente_preditor += 1 # Conta o número de vezes em que o passo preditor foi aceito para definir o próximo iterando
+
+        # Simplesmente andar na direção preditora, sem correções
+        
+        @. Δc.x  = (params.StepDampFactor * qncGB.αp) * Δ.x
+        @. Δc.xl = (params.StepDampFactor * qncGB.αp) * Δ.xl
+        @. Δc.xu = (params.StepDampFactor * qncGB.αp) * Δ.xu
+        @. Δc.y  = (params.StepDampFactor * qncGB.αd) * Δ.y
+        @. Δc.zl = (params.StepDampFactor * qncGB.αd) * Δ.zl
+        @. Δc.zu = (params.StepDampFactor * qncGB.αd) * Δ.zu
+
+    end
+
+    # Resetar a estrutura GB_struct
     reset_GoodBroyden!(GB_struct)
 
 end
+
+#function Quasi_Newton_Corrector2!(qnc::QNC, params, GB_struct, sig_max = 0.9995, eps=1.0e-8)
+#
+#    # Names
+#
+#    dat     = qnc.dat
+#    pt      = qnc.pt
+#    pt_b    = qnc.current_broyden_pt
+#    res     = qnc.res
+#    Δ       = qnc.Δ
+#    Δc      = qnc.Δc
+#    m, n, p = pt.m, pt.n, pt.p
+#    A       = dat.A
+#    b       = dat.b
+#    c       = dat.c
+#    it_max  = qnc.it_max_broyden
+#
+#    ######### É bom levar em conta que o Tulip resolve um sistema envolvendo as
+#    ######### seguintes condições KKT:
+#    ######### A^T \lambda + zl - zu  = c
+#    #########                   A x  = b
+#    #########           xl_i * zl_i  = \tau, i = 1, ..., n
+#    #########           xu_i * zu_i  = \tau, i = 1, ..., n
+#    #########        xl, xu, zl, zu >= 0
+#    ######### Então, eles estão em busca de um ponto com 5 entradas (que também
+#    ######### são vetores): (x, xl, xu, zl, zu).
+#    ######### Também vou deixar aqui mais duas fórmulas para eu lembrar depois:
+#    ######### x - xl = l
+#    ######### x + xu = u
+#
+#    #GB_struct = GoodBroyden(qnc, it_max)
+#    qncGB     = GB_struct.qnc # TODO: É o mesmo que usar qnc no lugar de qncGB, mas precisaria substituir tudo.
+#
+#    mult    = 1.0
+#    alpha_m = 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)
+##    sig     = min(sig_max, 1.0 - alpha_m) # OBS: contas recentes (2025) mostram que
+#    # escolher sigma igual à 1 - alpha é mais interessante. Como na prática 
+#    # estamos usando dois alphas, estou considerando a média dos dois.
+#
+#    t = 1
+#    t_max = 3
+#    while true
+#
+#        # Calcula o mult (redução no passo de preditor)
+#        if t_max == 1
+#            mult = 1.0
+#        else
+#            mult  = 1.0 + ((1.0e-4 - 1.0)/(t_max - 1.0))*(t - 1.0) #min((t - t_max)/(1 - t_max), 1.0e-4)
+#        end
+#        # Calcula o sigma
+#        sig     = min(sig_max, 1.0 - mult*alpha_m) # OBS: contas recentes (2025) mostram que
+#
+#        qnc.n_tent_broyden += 1
+#        params.OutputLevel > 0 && println("Testagem: ", t)
+#        params.OutputLevel > 0 && println("Alfa (médio) = ", alpha_m)
+#        params.OutputLevel > 0 && println("mult * Alfa (médio) = ", mult*alpha_m)
+#        params.OutputLevel > 0 && println("Sigma = ", sig)
+#
+#        b_status       = compute_corrector!(GB_struct, mult, sig, it_max, eps, params) 
+##        GB_struct.size = 0 # Resetar a estrutura GoodBroyden para a próxima iteração
+#        reset_GoodBroyden!(GB_struct) # Resetar a estrutura GoodBroyden para a próxima iteração
+#
+#        params.OutputLevel > 0 && println("Status (Broyden) = ", b_status)
+#        if b_status == true # Se encontrar um ponto em F_0 com decréscimo de mu, pare.
+##            calculate_resulting_step!(GB_struct, mult, params)
+#            qnc.n_sucesso_b_padrao += 1
+#            break
+#        end
+#        #mult *= eps^(1/t_max)#0.5
+#        #sig   = min(sig_max, 1.0 - mult*alpha_m) # OBS: contas recentes (2025)
+#        # mostram que escolher sigma igual à 1 - alpha é mais interessante
+#
+##        # Descarta os deslocamentos feitos durante o método de Broyden e retorna mu
+##        # para seu valor original 
+##
+##        @. qncGB.pt.x  = cp_x
+##        @. qncGB.pt.xl = cp_xl
+##        @. qncGB.pt.xu = cp_xu
+##        @. qncGB.pt.y  = cp_y
+##        @. qncGB.pt.zl = cp_zl
+##        @. qncGB.pt.zu = cp_zu
+##        qncGB.pt.μ     = cp_mu
+#
+#        ##### AQUI COMEÇA O MÉTODO ALTERNATIVO #####
+#
+#        if t == t_max # 3 por padrao # 30 iterações é suficiente para praticamente
+#            # zerar a diferença entre sig_max e sig (ela fica na ordem de 4.66e-10)
+#
+#            #error("Erro induzido no método alternativo para fins de debug.")
+#            println("WARNING: Não foi possível determinar alpha e sigma de modo a \
+#                    obter a convergência do passo corretor. Isso pode ter ocorrido \
+#                    pois o ponto inicial não estava próximo o suficiente do caminho \
+#                    central. Para contornar isso, será aplicado um método \
+#                    quasi-newton alternativo.")
+#
+#            sig = min(sig_max, 1.0 - 0.5*(GB_struct.qnc.αp + GB_struct.qnc.αd)) # OBS:
+#            # contas recentes (2025) mostram que escolher sigma igual à 1 - alpha é
+#            # mais interessante. Como na prática estamos usando dois alphas, estou
+#            # considerando a média dos dois.
+#            mult = 1.0
+#            b_status = compute_corrector!(GB_struct, mult, sig, it_max, eps, params, true)
+##            calculate_resulting_step!(GB_struct, mult, params)
+#
+#            if !(b_status)
+#
+#                println("WARNING: O método alternativo falhou. Andando apenas na \
+#                        direção preditora, sem correções...")
+#                qnc.n_it_b_fails += 1
+#                qnc.n_sucesso_somente_preditor += 1
+#
+##                # Descarta os deslocamentos feitos durante o método de Broyden e
+##                # retorna mu para seu valor original
+##
+##                @. qncGB.pt.x  = cp_x
+##                @. qncGB.pt.xl = cp_xl
+##                @. qncGB.pt.xu = cp_xu
+##                @. qncGB.pt.y  = cp_y
+##                @. qncGB.pt.zl = cp_zl
+##                @. qncGB.pt.zu = cp_zu
+##                qncGB.pt.μ     = cp_mu
+#
+#                # Anda apenas na direção preditora
+#
+#                @. Δc.x  = (params.StepDampFactor * qncGB.αp) * Δ.x
+#                @. Δc.xl = (params.StepDampFactor * qncGB.αp) * Δ.xl
+#                @. Δc.xu = (params.StepDampFactor * qncGB.αp) * Δ.xu
+#                @. Δc.y  = (params.StepDampFactor * qncGB.αd) * Δ.y
+#                @. Δc.zl = (params.StepDampFactor * qncGB.αd) * Δ.zl
+#                @. Δc.zu = (params.StepDampFactor * qncGB.αd) * Δ.zu
+#
+#            else
+#                qnc.n_sucesso_b_alt += 1
+#            end
+#
+#            break
+#
+#        end
+#
+#        t += 1
+#    end
+#
+##    # Retorna o ponto para sua posição inicial.
+##
+##    pt.x  .= cp_x
+##    pt.xl .= cp_xl
+##    pt.xu .= cp_xu
+##    pt.y  .= cp_y
+##    pt.zl .= cp_zl
+##    pt.zu .= cp_zu
+#
+#    # Reseta o GB_struct
+#
+#    reset_GoodBroyden!(GB_struct)
+#
+#end
